@@ -27,6 +27,10 @@ packages:
   outdoor: !include
     file: samsung-hvac-local/esphome/units/outdoor.yaml
     vars: { address: "10.00.00", unit_id: outdoor, unit_name: "Outdoor unit" }
+  # Multi-split, estimated energy per room: one per indoor unit (same unit_id), e.g.
+  # living_energy: !include
+  #   file: samsung-hvac-local/esphome/extras/energy-split.yaml
+  #   vars: { unit_id: living }
   # Optional local web interface:
   # web: !include samsung-hvac-local/esphome/extras/web-ui.yaml
 

@@ -36,6 +36,31 @@ jobs:
           SECRETS
           esphome config ci.yaml > /dev/null
 
+  esphome-compile:
+    name: ESPHome build (multi-split, all extras)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            esphome/test/.esphome
+          key: esphome-2026.9.1-${{ hashFiles('esphome/**/*.yaml') }}
+          restore-keys: esphome-2026.9.1-
+      - run: pip install esphome==2026.9.1
+      - run: esphome compile esphome/test/multi-split.yaml
+
+  bridge-unit-tests:
+    name: Bridge C++ unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: esphome/test/run.sh
+
   homey-app:
     name: Homey app tests
     runs-on: ubuntu-latest

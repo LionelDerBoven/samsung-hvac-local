@@ -55,6 +55,9 @@ system, not in the bridge. Every entity is optional: a client hides what is miss
 | binary_sensor | `Defrosting` (`defrosting`) | | On while the unit defrosts (NASA 0x402E) |
 | switch | `Display light` (`display_light`) | | Display of the indoor unit on/off (NASA 0x4016). The unit does not report changes made elsewhere; the bridge reads it at boot, after each command and on power changes. |
 | binary_sensor | `Display light valid` (`display_light_valid`) | | On when `Display light` holds a confirmed state (diagnostic) |
+| sensor | `Capacity request` (`capacity_request`) | kW | Capacity the unit requests from the outdoor unit (NASA 0x4211, diagnostic) |
+| sensor | `Estimated power` (`estimated_power`) | W | Optional (`extras/energy-split.yaml`): this unit's share of the outdoor power. An estimate. |
+| sensor | `Estimated energy` (`estimated_energy`) | kWh | Optional: cumulative `Estimated power`, kept across bridge restarts |
 
 **Climate values**:
 - Modes: `OFF`, `COOL`, `HEAT`, `DRY`, `FAN_ONLY`, `AUTO`.
@@ -85,6 +88,15 @@ Behaviour of the unit itself, so clients can explain it:
 | sensor | `Energy` (`energy`) | kWh | **Cumulative** energy of the outdoor unit, counted by the AC itself (survives bridge restarts). Matches the Samsung app's value. |
 | sensor | `Error code` (`error_code`) | | 0 = no error, otherwise the Samsung error code |
 | binary_sensor | `Error` (`error`) | | On while `Error code` is not 0 |
+| sensor | `Current` (`current`) | A | Diagnostic |
+| sensor | `Voltage` (`voltage`) | V | Diagnostic |
+| text_sensor | `Operation mode` (`operation_mode`) | | Outdoor driving mode, e.g. `OP_NORMAL`, `OP_DEICE` (NASA 0x8001, diagnostic) |
+| sensor | `Compressor frequency` (`compressor_frequency`) | Hz | Running frequency (NASA 0x8238, diagnostic) |
+| sensor | `Compressor target frequency` (`compressor_target_frequency`) | Hz | NASA 0x8237, diagnostic |
+| sensor | `Discharge temperature` (`discharge_temperature`) | °C | Compressor discharge (NASA 0x820A, diagnostic) |
+| sensor | `Condenser out temperature` (`condenser_out_temperature`) | °C | Outdoor heat exchanger outlet (NASA 0x8218, diagnostic) |
+| sensor | `Fan speed` (`fan_speed`) | rpm | Outdoor fan (NASA 0x823D, diagnostic) |
+| sensor | `Defrost cycles` (`defrost_cycles`) | | Defrost cycles seen by the bridge, cumulative (diagnostic) |
 
 Power and energy cover the outdoor unit. On a multi-split they are the total for all indoor
 units, so clients should show them on the outdoor unit, not divide them over indoor units.

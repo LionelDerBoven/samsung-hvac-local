@@ -84,6 +84,20 @@ samsung_ac:
           message: 0x4222
           unit_of_measurement: h
           entity_category: diagnostic
+        # NASA 0x4211: capacity this unit requests from the outdoor unit (raw / 8.6 = kW).
+        # Weights the power split of extras/energy-split.yaml.
+        - name: "Capacity request"
+          id: ${unit_id}_capacity_request
+          device_id: ${unit_id}
+          message: 0x4211
+          unit_of_measurement: kW
+          device_class: power
+          state_class: measurement
+          accuracy_decimals: 2
+          entity_category: diagnostic
+          disabled_by_default: true
+          filters:
+            - multiply: 0.11627907 # 1 / 8.6
         # NASA 0x42E5: filter capacity in hours (e.g. 500)
         - name: "Filter capacity"
           id: ${unit_id}_filter_capacity

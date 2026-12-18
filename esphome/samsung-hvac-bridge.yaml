@@ -92,6 +92,10 @@ globals:
   - id: hvac_error_active
     type: bool
     initial_value: "false"
+  # Last outdoor power in W (outdoor unit package), for extras/energy-split.yaml
+  - id: hvac_outdoor_power_w
+    type: float
+    initial_value: "NAN"
 
 text_sensor:
   - platform: template

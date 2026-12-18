@@ -24,6 +24,8 @@ samsung_ac:
       outdoor_instantaneous_power:
         name: "Power"
         device_id: ${unit_id}
+        on_value:
+          - lambda: id(hvac_outdoor_power_w) = x;
       outdoor_cumulative_energy:
         name: "Energy"
         device_id: ${unit_id}
@@ -32,6 +34,113 @@ samsung_ac:
         device_id: ${unit_id}
         on_value:
           - lambda: id(hvac_error_active) = x > 0;
+
+      # Diagnostics, disabled by default in Home Assistant (enable what you want to watch).
+      # Not every model reports every value; a sensor that never gets data stays unknown.
+      outdoor_current:
+        name: "Current"
+        device_id: ${unit_id}
+        entity_category: diagnostic
+        disabled_by_default: true
+      outdoor_voltage:
+        name: "Voltage"
+        device_id: ${unit_id}
+        entity_category: diagnostic
+        disabled_by_default: true
+      outdoor_operation_odu_mode:
+        name: "Operation mode"
+        device_id: ${unit_id}
+        disabled_by_default: true
+        on_value:
+          - lambda: |-
+              // Count defrost cycles: entering any de-ice mode (OP_DEICE, OP_SPLIT_DEICE, ...)
+              bool deice = x.find("DEICE") != std::string::npos;
+              if (deice && !id(${unit_id}_in_defrost)) {
+                id(${unit_id}_defrost_cycles) += 1;
+                id(${unit_id}_defrost_cycles_sensor).publish_state(id(${unit_id}_defrost_cycles));
+              }
+              id(${unit_id}_in_defrost) = deice;
+      custom_sensor:
+        # NASA 0x8238: compressor running frequency
+        - name: "Compressor frequency"
+          device_id: ${unit_id}
+          message: 0x8238
+          unit_of_measurement: Hz
+          device_class: frequency
+          state_class: measurement
+          accuracy_decimals: 0
+          icon: mdi:sine-wave
+          entity_category: diagnostic
+          disabled_by_default: true
+        # NASA 0x8237: compressor target frequency
+        - name: "Compressor target frequency"
+          device_id: ${unit_id}
+          message: 0x8237
+          unit_of_measurement: Hz
+          device_class: frequency
+          state_class: measurement
+          accuracy_decimals: 0
+          icon: mdi:sine-wave
+          entity_category: diagnostic
+          disabled_by_default: true
+        # NASA 0x820A: compressor discharge temperature (signed, 0.1 °C)
+        - name: "Discharge temperature"
+          device_id: ${unit_id}
+          message: 0x820A
+          unit_of_measurement: °C
+          device_class: temperature
+          state_class: measurement
+          accuracy_decimals: 1
+          entity_category: diagnostic
+          disabled_by_default: true
+          filters:
+            - lambda: return (int16_t) (uint16_t) x * 0.1f;
+        # NASA 0x8218: heat exchanger (condenser) outlet temperature (signed, 0.1 °C)
+        - name: "Condenser out temperature"
+          device_id: ${unit_id}
+          message: 0x8218
+          unit_of_measurement: °C
+          device_class: temperature
+          state_class: measurement
+          accuracy_decimals: 1
+          entity_category: diagnostic
+          disabled_by_default: true
+          filters:
+            - lambda: return (int16_t) (uint16_t) x * 0.1f;
+        # NASA 0x823D: outdoor fan speed
+        - name: "Fan speed"
+          device_id: ${unit_id}
+          message: 0x823D
+          unit_of_measurement: rpm
+          state_class: measurement
+          accuracy_decimals: 0
+          icon: mdi:fan
+          entity_category: diagnostic
+          disabled_by_default: true
+
+globals:
+  - id: ${unit_id}_defrost_cycles
+    type: uint32_t
+    restore_value: true
+    initial_value: "0"
+  - id: ${unit_id}_in_defrost
+    type: bool
+    initial_value: "false"
+
+sensor:
+  # Defrost cycles seen by this bridge (kept across restarts). Many cycles per day in mild,
+  # humid weather are normal; a sudden rise can point at a dirty coil or low refrigerant.
+  - platform: template
+    name: "Defrost cycles"
+    id: ${unit_id}_defrost_cycles_sensor
+    device_id: ${unit_id}
+    icon: mdi:snowflake-melt
+    state_class: total_increasing
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    disabled_by_default: true
+    update_interval: 60s
+    lambda: return id(${unit_id}_defrost_cycles);
 
 binary_sensor:
   # On while the AC reports an error code (see "Error code"), for alerts in Home Assistant

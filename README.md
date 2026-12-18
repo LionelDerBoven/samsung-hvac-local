@@ -63,6 +63,14 @@ device. Things worth knowing:
   there too (Home Assistant 2026.11.1 or newer); the `Defrosting` binary sensor works on any version.
 - **Energy dashboard**: add the outdoor unit's `Energy` sensor under *Settings → Dashboards → Energy →
   Individual devices*. It is the AC's own counter, so restarts of the bridge do not cause gaps or spikes.
+- **Energy per room (multi-split)**: include [`extras/energy-split.yaml`](esphome/extras/energy-split.yaml)
+  once per indoor unit for `Estimated power` / `Estimated energy` on each indoor unit. The outdoor power is
+  split by the capacity each unit requests from the outdoor unit (NASA 0x4211), falling back to the gap
+  between set and room temperature. The shares add up to the measured total, but per room it is an
+  estimate. In the energy dashboard, add the outdoor `Energy` as the total and these as its children.
+- **Outdoor diagnostics**: compressor frequency, discharge and condenser temperatures, fan speed, current,
+  voltage, operation mode and a defrost cycle counter. They are disabled by default; enable them on the
+  outdoor unit's device page. Not every model reports every value.
 - **Alerts**: `Error` (outdoor unit) and `Filter alarm` (indoor unit) are *problem* binary sensors, ready
   for a notification automation. `Bus active` going off is normal in deep standby, so do not alert on it.
 - **Display light**: enable the entity in Home Assistant first; use `switch.turn_on` / `switch.turn_off`
@@ -78,6 +86,8 @@ podman run --rm -v "$PWD":/config ghcr.io/esphome/esphome:2026.9.1 config esphom
 - `esphome/samsung-hvac-bridge.yaml`: core (bus component, contract, diagnostics)
 - `esphome/units/`: indoor and outdoor unit packages; `esphome/boards/`: hardware packages
 - `esphome/extras/web/app.js`: the optional web UI
+- `esphome/extras/energy_split.h`: power split per indoor unit; unit tests in `esphome/test/` (`esphome/test/run.sh`)
+- `esphome/test/multi-split.yaml`: CI build with every package and extra (`esphome compile esphome/test/multi-split.yaml`)
 
 Built on [esphome_samsung_hvac_bus](https://github.com/omerfaruk-aran/esphome_samsung_hvac_bus).
 
