@@ -32,6 +32,8 @@ substitutions:
   # Target temperature step: "1" (like the remote) or "0.5" (the AC accepts half degrees on the
   # bus; the Samsung app and the remote still show whole degrees)
   target_step: "1"
+  # Log level: INFO is enough day to day; set "DEBUG" to troubleshoot (logs every bus change)
+  log_level: INFO
 
 esphome:
   project:
@@ -43,9 +45,12 @@ esphome:
         state: "1"
 
 api:
+  # Do not restart the bridge when no client is connected for 15 min (e.g. a long Home Assistant
+  # update, or a Homey-only setup that is offline); the bus side keeps working without a client.
+  reboot_timeout: 0s
 
 logger:
-  level: DEBUG
+  level: ${log_level}
   logs:
     component: ERROR # hides "component took too long" warnings
     samsung_ac: INFO

@@ -4,9 +4,14 @@
 #   address:   NASA address of the indoor unit, e.g. "20.00.00" (see the logs: "Discovered devices")
 #   unit_id:   short id, lowercase, no spaces, e.g. living
 #   unit_name: display name of the unit (sub-device), e.g. "Living"
+#   room_temperature_offset (optional, default 0): added to the room temperature, e.g. -1.5 when
+#     the unit hangs high on the wall and reads warmer than the room
 #
 #   packages:
 #     living: !include { file: units/indoor.yaml, vars: { address: "20.00.00", unit_id: living, unit_name: "Living" } }
+
+defaults:
+  room_temperature_offset: "0"
 
 esphome:
   devices:
@@ -16,6 +21,7 @@ esphome:
 samsung_ac:
   devices:
     - address: "${address}"
+      room_temperature_offset: ${room_temperature_offset}
       climate:
         id: ${unit_id}_climate
         name: "Climate"
