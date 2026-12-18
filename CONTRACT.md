@@ -52,12 +52,19 @@ system, not in the bridge. Every entity is optional: a client hides what is miss
 | binary_sensor | `Filter alarm` (`filter_alarm`) | | On = the unit asks for a filter cleaning (NASA 0x4027) |
 | button | `Filter reset` (`filter_reset`) | | Resets the filter counter (NASA 0x4025) |
 | switch | `Auto clean` (`auto_clean`) | | Automatic cleaning after cooling |
+| binary_sensor | `Defrosting` (`defrosting`) | | On while the unit defrosts (NASA 0x402E) |
+| switch | `Display light` (`display_light`) | | Display of the indoor unit on/off (NASA 0x4016). The unit does not report changes made elsewhere; the bridge reads it at boot, after each command and on power changes. |
+| binary_sensor | `Display light valid` (`display_light_valid`) | | On when `Display light` holds a confirmed state (diagnostic) |
 
 **Climate values**:
 - Modes: `OFF`, `COOL`, `HEAT`, `DRY`, `FAN_ONLY`, `AUTO`.
-- Fan modes: `AUTO`, `LOW`, `MIDDLE`, `HIGH`, plus the custom fan mode `Turbo`.
+- Fan modes: `AUTO`, `LOW`, `MEDIUM`, `HIGH`, plus the custom fan mode `Turbo`. Bridges before 0.2.0, or with
+  `fan_mode_medium: "false"`, report the middle speed as `MIDDLE`; clients accept both.
 - Swing: `OFF`, `VERTICAL`, `HORIZONTAL`, `BOTH`.
 - Presets: `NONE`, `ECO`, `SLEEP`, plus the custom presets `Quiet`, `Fast`, `LongReach`, `WindFree`.
+
+- Action (from bridge 0.2.0, NASA thermo state 0x4028): `OFF`, `COOLING`, `HEATING`, `DRYING`, `FAN`, `IDLE`, and
+  `DEFROSTING` only with `cap_defrosting_action: "true"`. Clients that do not use it can ignore it.
 
 Each bridge only advertises what the owner enabled, through the `cap_*` substitutions.
 
@@ -77,6 +84,7 @@ Behaviour of the unit itself, so clients can explain it:
 | sensor | `Power` (`power`) | W | Instantaneous power of the outdoor unit |
 | sensor | `Energy` (`energy`) | kWh | **Cumulative** energy of the outdoor unit, counted by the AC itself (survives bridge restarts). Matches the Samsung app's value. |
 | sensor | `Error code` (`error_code`) | | 0 = no error, otherwise the Samsung error code |
+| binary_sensor | `Error` (`error`) | | On while `Error code` is not 0 |
 
 Power and energy cover the outdoor unit. On a multi-split they are the total for all indoor
 units, so clients should show them on the outdoor unit, not divide them over indoor units.

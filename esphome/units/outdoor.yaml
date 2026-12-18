@@ -32,3 +32,11 @@ samsung_ac:
         device_id: ${unit_id}
         on_value:
           - lambda: id(hvac_error_active) = x > 0;
+
+binary_sensor:
+  # On while the AC reports an error code (see "Error code"), for alerts in Home Assistant
+  - platform: template
+    name: "Error"
+    device_id: ${unit_id}
+    device_class: problem
+    lambda: return id(hvac_error_active);

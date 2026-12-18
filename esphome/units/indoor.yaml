@@ -43,6 +43,23 @@ samsung_ac:
       automatic_cleaning:
         name: "Auto clean"
         device_id: ${unit_id}
+      # NASA 0x402E: on while the unit defrosts (heating pauses; normal in winter)
+      defrosting:
+        name: "Defrosting"
+        device_id: ${unit_id}
+      # NASA 0x4016: display light. Disabled by default in Home Assistant (enable it there).
+      # The unit reports no changes from the remote or the Samsung app by itself: the bridge
+      # reads the state at boot, after each command and when the unit is switched on or off.
+      # "Display light valid" is off while that state is not confirmed.
+      display_light:
+        name: "Display light"
+        device_id: ${unit_id}
+        disabled_by_default: true
+        entity_category: config
+        state_valid:
+          name: "Display light valid"
+          device_id: ${unit_id}
+          disabled_by_default: true
       # NASA 0x4025: reset the filter counter
       filter_reset:
         name: "Filter reset"
@@ -74,6 +91,7 @@ sensor:
     name: "Filter usage"
     device_id: ${unit_id}
     unit_of_measurement: "%"
+    state_class: measurement
     icon: mdi:air-filter
     accuracy_decimals: 0
     update_interval: 60s
