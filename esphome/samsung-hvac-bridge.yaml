@@ -19,31 +19,54 @@ substitutions:
   cap_longreach: "true"
   cap_vertical_swing: "true"
   cap_horizontal_swing: "true"
+  # Climate action (Home Assistant shows "Cooling", "Heating", "Idle", ... and shades its history
+  # graph). Read from the thermo state (NASA 0x4028).
+  cap_hvac_action: "true"
+  # Report "Defrosting" as the climate action. Needs Home Assistant 2026.11.1 or newer: older
+  # versions make the climate entity unknown while the unit defrosts. Off: shown as "Idle"; the
+  # "Defrosting" binary sensor of the indoor unit works either way.
+  cap_defrosting_action: "false"
+  # Middle fan speed reported as MEDIUM, so Home Assistant lists auto, low, medium, high in order
+  # ("false" = MIDDLE, which Home Assistant sorts after high). Clients accept both.
+  fan_mode_medium: "true"
   # Target temperature step: "1" (like the remote) or "0.5" (the AC accepts half degrees on the
   # bus; the Samsung app and the remote still show whole degrees)
   target_step: "1"
+  # Log level: INFO is enough day to day; set "DEBUG" to troubleshoot (logs every bus change)
+  log_level: INFO
+  # Where the hvac_local helper component (../components/hvac_local) comes from. The default
+  # needs no checkout; set a local path (relative to your config) to work on the component, e.g.
+  # hvac_local_source: samsung-hvac-local/components
+  hvac_local_source: github://neutrinus/samsung-hvac-local@main
 
 esphome:
   project:
     name: ldbtechnology.samsung_hvac_local
-    version: "0.1.0" # bridge version; contract version is in the "Contract" text sensor
+    version: "0.2.0" # bridge version; contract version is in the "Contract" text sensor
   on_boot:
     - text_sensor.template.publish:
         id: hvac_contract
         state: "1"
 
 api:
+  # Do not restart the bridge when no client is connected for 15 min (e.g. a long Home Assistant
+  # update, or a Homey-only setup that is offline); the bus side keeps working without a client.
+  reboot_timeout: 0s
 
 logger:
-  level: DEBUG
+  level: ${log_level}
   logs:
     component: ERROR # hides "component took too long" warnings
     samsung_ac: INFO
     device_state_tracker: INFO # hides "No change in value"
 
 external_components:
-  - source: github://omerfaruk-aran/esphome_samsung_hvac_bus@fe08cb0465974895fee6e20a961c8beee28d13fc
+  - source: github://omerfaruk-aran/esphome_samsung_hvac_bus@83e01f85486dc88f9c84614f7a1f657780dd4c57
     components: [samsung_ac]
+  - source: ${hvac_local_source}
+    components: [hvac_local]
+
+hvac_local:
 
 samsung_ac:
   non_nasa_keepalive: true
@@ -53,6 +76,9 @@ samsung_ac:
   debug_log_undefined_messages: false
   capabilities:
     fan_modes: true
+    fan_mode_medium: ${fan_mode_medium}
+    hvac_action: ${cap_hvac_action}
+    defrosting_action: ${cap_defrosting_action}
     vertical_swing: ${cap_vertical_swing}
     horizontal_swing: ${cap_horizontal_swing}
     presets:
@@ -74,6 +100,10 @@ globals:
   - id: hvac_error_active
     type: bool
     initial_value: "false"
+  # Last outdoor power in W (outdoor unit package), for extras/energy-split.yaml
+  - id: hvac_outdoor_power_w
+    type: float
+    initial_value: "NAN"
 
 text_sensor:
   - platform: template

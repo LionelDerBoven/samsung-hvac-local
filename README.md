@@ -48,7 +48,33 @@ encrypted ESPHome API. The Samsung app (SmartThings) keeps working next to it.
   bridge then shows no fresh data (`Bus active` off, status LED orange) until the AC wakes up.
 - **Energy** is measured by the outdoor unit, so it does not include the indoor unit's fan.
   On a multi-split it is the total for all indoor units.
-- **No beep or display-light control**: these settings are not exposed on the F1/F2 bus.
+- **No beep control**: it is not exposed on the F1/F2 bus.
+- **Display light**: the `Display light` switch (disabled by default in Home Assistant) works on NASA indoor
+  units that answer message 0x4016. The unit does not report changes from the remote or the Samsung app, so
+  the bridge reads the state at boot, after each command and when the unit is switched on or off.
+
+## Home Assistant
+
+The bridge is added by the built-in ESPHome integration; every indoor and outdoor unit becomes its own
+device. Things worth knowing:
+
+- **Climate action**: the thermostat card shows *Cooling*, *Heating*, *Idle*, … and the history graph is
+  shaded while the unit works (`cap_hvac_action`). Set `cap_defrosting_action: "true"` to see *Defrosting*
+  there too (Home Assistant 2026.11.1 or newer); the `Defrosting` binary sensor works on any version.
+- **Energy dashboard**: add the outdoor unit's `Energy` sensor under *Settings → Dashboards → Energy →
+  Individual devices*. It is the AC's own counter, so restarts of the bridge do not cause gaps or spikes.
+- **Energy per room (multi-split)**: include [`extras/energy-split.yaml`](esphome/extras/energy-split.yaml)
+  once per indoor unit for `Estimated power` / `Estimated energy` on each indoor unit. The outdoor power is
+  split by the capacity each unit requests from the outdoor unit (NASA 0x4211), falling back to the gap
+  between set and room temperature. The shares add up to the measured total, but per room it is an
+  estimate. In the energy dashboard, add the outdoor `Energy` as the total and these as its children.
+- **Outdoor diagnostics**: compressor frequency, discharge and condenser temperatures, fan speed, current,
+  voltage, operation mode and a defrost cycle counter. They are disabled by default; enable them on the
+  outdoor unit's device page. Not every model reports every value.
+- **Alerts**: `Error` (outdoor unit) and `Filter alarm` (indoor unit) are *problem* binary sensors, ready
+  for a notification automation. `Bus active` going off is normal in deep standby, so do not alert on it.
+- **Display light**: enable the entity in Home Assistant first; use `switch.turn_on` / `switch.turn_off`
+  rather than toggle, and check `Display light valid` if an automation depends on the state.
 
 ## Development
 
@@ -59,7 +85,10 @@ podman run --rm -v "$PWD":/config ghcr.io/esphome/esphome:2026.9.1 config esphom
 
 - `esphome/samsung-hvac-bridge.yaml`: core (bus component, contract, diagnostics)
 - `esphome/units/`: indoor and outdoor unit packages; `esphome/boards/`: hardware packages
-- `esphome/extras/web/app.js`: the optional web UI
+- `components/hvac_local/`: helper ESPHome component, loaded by the bridge package (web UI script, energy split)
+- `components/hvac_local/energy_split.h`: power split per indoor unit; unit tests in `esphome/test/` (`esphome/test/run.sh`)
+- `esphome/test/multi-split.yaml`: CI build with every package and extra (`esphome compile esphome/test/multi-split.yaml`)
+- `esphome/test/check_contract.py`: checks that entity names match between the packages, `CONTRACT.md` and the Homey app
 
 Built on [esphome_samsung_hvac_bus](https://github.com/omerfaruk-aran/esphome_samsung_hvac_bus).
 

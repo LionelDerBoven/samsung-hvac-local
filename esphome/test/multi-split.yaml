@@ -1,0 +1,35 @@
+# CI test config: a two-room multi-split with every package and extra (no secrets needed).
+# Build it from the repository root:  esphome compile esphome/test/multi-split.yaml
+
+substitutions:
+  web_username: ci
+  web_password: ci
+  hvac_local_source: ../../components # this checkout, relative to this config
+
+esphome:
+  name: samsung-hvac-ci
+  friendly_name: CI multi-split
+
+packages:
+  bridge: !include ../samsung-hvac-bridge.yaml
+  board: !include ../boards/m5stack-atom-rs485.yaml
+  living: !include
+    file: ../units/indoor.yaml
+    vars: { address: "20.00.00", unit_id: living, unit_name: "Living", room_temperature_offset: -1.5 }
+  bedroom: !include
+    file: ../units/indoor.yaml
+    vars: { address: "20.00.01", unit_id: bedroom, unit_name: "Bedroom" }
+  outdoor: !include
+    file: ../units/outdoor.yaml
+    vars: { address: "10.00.00", unit_id: outdoor, unit_name: "Outdoor unit" }
+  living_energy: !include
+    file: ../extras/energy-split.yaml
+    vars: { unit_id: living }
+  bedroom_energy: !include
+    file: ../extras/energy-split.yaml
+    vars: { unit_id: bedroom }
+  web: !include ../extras/web-ui.yaml
+
+wifi:
+  ssid: ci
+  password: ci-password

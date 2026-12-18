@@ -7,6 +7,9 @@
 substitutions:
   web_username: !secret web_username
   web_password: !secret web_password
+  # Helper component from the same checkout (the default fetches it from GitHub). For the
+  # remote form below, use the same ref as the packages: github://neutrinus/samsung-hvac-local@<ref>
+  hvac_local_source: samsung-hvac-local/components
 
 esphome:
   name: samsung-hvac-living
@@ -19,6 +22,7 @@ packages:
   living: !include
     file: samsung-hvac-local/esphome/units/indoor.yaml
     vars: { address: "20.00.00", unit_id: living, unit_name: "Living" }
+    # Room temperature reads high (unit near the ceiling)? Add to vars: room_temperature_offset: -1.5
   # Multi-split: add one more indoor unit per address, e.g.
   # bedroom: !include
   #   file: samsung-hvac-local/esphome/units/indoor.yaml
@@ -26,13 +30,17 @@ packages:
   outdoor: !include
     file: samsung-hvac-local/esphome/units/outdoor.yaml
     vars: { address: "10.00.00", unit_id: outdoor, unit_name: "Outdoor unit" }
+  # Multi-split, estimated energy per room: one per indoor unit (same unit_id), e.g.
+  # living_energy: !include
+  #   file: samsung-hvac-local/esphome/extras/energy-split.yaml
+  #   vars: { unit_id: living }
   # Optional local web interface:
   # web: !include samsung-hvac-local/esphome/extras/web-ui.yaml
 
-  # Remote form (no checkout needed, pin a release tag):
+  # Remote form (no checkout needed, pin a release tag; web UI and energy split work too):
   # remote:
-  #   url: https://github.com/LionelDerBoven/samsung-hvac-local
-  #   ref: v0.1.0
+  #   url: https://github.com/neutrinus/samsung-hvac-local
+  #   ref: main
   #   files:
   #     - esphome/samsung-hvac-bridge.yaml
   #     - esphome/boards/m5stack-atom-rs485.yaml
@@ -40,6 +48,7 @@ packages:
   #       vars: { address: "20.00.00", unit_id: living, unit_name: "Living" }
   #     - path: esphome/units/outdoor.yaml
   #       vars: { address: "10.00.00", unit_id: outdoor, unit_name: "Outdoor unit" }
+  #     - esphome/extras/web-ui.yaml
 
 # Model without WindFree, horizontal swing, ...? Override the feature flags:
 # substitutions:
