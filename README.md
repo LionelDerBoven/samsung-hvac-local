@@ -85,9 +85,10 @@ podman run --rm -v "$PWD":/config ghcr.io/esphome/esphome:2026.9.1 config esphom
 
 - `esphome/samsung-hvac-bridge.yaml`: core (bus component, contract, diagnostics)
 - `esphome/units/`: indoor and outdoor unit packages; `esphome/boards/`: hardware packages
-- `esphome/extras/web/app.js`: the optional web UI
-- `esphome/extras/energy_split.h`: power split per indoor unit; unit tests in `esphome/test/` (`esphome/test/run.sh`)
+- `components/hvac_local/`: helper ESPHome component, loaded by the bridge package (web UI script, energy split)
+- `components/hvac_local/energy_split.h`: power split per indoor unit; unit tests in `esphome/test/` (`esphome/test/run.sh`)
 - `esphome/test/multi-split.yaml`: CI build with every package and extra (`esphome compile esphome/test/multi-split.yaml`)
+- `esphome/test/check_contract.py`: checks that entity names match between the packages, `CONTRACT.md` and the Homey app
 
 Built on [esphome_samsung_hvac_bus](https://github.com/omerfaruk-aran/esphome_samsung_hvac_bus).
 

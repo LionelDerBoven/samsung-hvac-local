@@ -1,5 +1,5 @@
-// Tests for esphome/extras/energy_split.h. Run: esphome/test/run.sh
-#include "../extras/energy_split.h"
+// Tests for components/hvac_local/energy_split.h. Run: esphome/test/run.sh
+#include "../../components/hvac_local/energy_split.h"
 
 #include <cstdio>
 #include <cstdlib>

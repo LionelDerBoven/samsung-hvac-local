@@ -4,8 +4,7 @@
 substitutions:
   web_username: ci
   web_password: ci
-  web_ui_js: ../extras/web/app.js # relative to this config
-  hvac_local_dir: ../.. # repository root, relative to this config
+  hvac_local_source: ../../components # this checkout, relative to this config
 
 esphome:
   name: samsung-hvac-ci
@@ -25,10 +24,10 @@ packages:
     vars: { address: "10.00.00", unit_id: outdoor, unit_name: "Outdoor unit" }
   living_energy: !include
     file: ../extras/energy-split.yaml
-    vars: { unit_id: living, hvac_local_dir: "${hvac_local_dir}" }
+    vars: { unit_id: living }
   bedroom_energy: !include
     file: ../extras/energy-split.yaml
-    vars: { unit_id: bedroom, hvac_local_dir: "${hvac_local_dir}" }
+    vars: { unit_id: bedroom }
   web: !include ../extras/web-ui.yaml
 
 wifi:

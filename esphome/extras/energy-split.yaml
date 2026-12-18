@@ -2,7 +2,7 @@
 #
 # The outdoor unit measures the whole system. This package splits that power over the indoor
 # units, weighted by the capacity each unit requests from the outdoor unit (NASA 0x4211; see
-# energy_split.h for the exact rules). The result is an estimate: the shares always add up to
+# components/hvac_local/energy_split.h for the exact rules). The result is an estimate: the shares always add up to
 # the outdoor unit's Power, but how it divides between rooms is the bridge's best guess.
 #
 # Include once per indoor unit, with the same unit_id as its units/indoor.yaml:
@@ -11,16 +11,8 @@
 #     file: samsung-hvac-local/esphome/extras/energy-split.yaml
 #     vars: { unit_id: living }
 #
-# Needs a local checkout of the repository next to your config (like the web UI): the
-# includes path below is resolved relative to your main config. Override hvac_local_dir if
-# your checkout lives elsewhere.
-
-defaults:
-  hvac_local_dir: samsung-hvac-local
-
-esphome:
-  includes:
-    - ${hvac_local_dir}/esphome/extras/energy_split.h
+# The split itself lives in the hvac_local component (components/hvac_local/energy_split.h),
+# which the bridge package loads; no local checkout needed.
 
 sensor:
   - platform: template

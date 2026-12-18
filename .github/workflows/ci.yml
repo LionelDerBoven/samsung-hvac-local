@@ -35,6 +35,9 @@ jobs:
           fallback_ap_password: ci-password
           SECRETS
           esphome config ci.yaml > /dev/null
+      # Entity names: bridge packages vs CONTRACT.md vs the Homey app's role tables
+      - name: Check the bridge contract
+        run: python samsung-hvac-local/esphome/test/check_contract.py
 
   esphome-compile:
     name: ESPHome build (multi-split, all extras)
@@ -74,4 +77,4 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npm test
-      - run: node --check ../esphome/extras/web/app.js
+      - run: node --check ../components/hvac_local/web/app.js

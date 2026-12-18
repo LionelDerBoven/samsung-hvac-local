@@ -34,6 +34,10 @@ substitutions:
   target_step: "1"
   # Log level: INFO is enough day to day; set "DEBUG" to troubleshoot (logs every bus change)
   log_level: INFO
+  # Where the hvac_local helper component (../components/hvac_local) comes from. The default
+  # needs no checkout; set a local path (relative to your config) to work on the component, e.g.
+  # hvac_local_source: samsung-hvac-local/components
+  hvac_local_source: github://neutrinus/samsung-hvac-local@main
 
 esphome:
   project:
@@ -59,6 +63,10 @@ logger:
 external_components:
   - source: github://omerfaruk-aran/esphome_samsung_hvac_bus@83e01f85486dc88f9c84614f7a1f657780dd4c57
     components: [samsung_ac]
+  - source: ${hvac_local_source}
+    components: [hvac_local]
+
+hvac_local:
 
 samsung_ac:
   non_nasa_keepalive: true

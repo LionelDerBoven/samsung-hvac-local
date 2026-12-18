@@ -7,7 +7,7 @@
 // all running units are weighted by |target - room| (clamped to 0.5..5 K) instead.
 // With every unit off, the standby power is split evenly.
 //
-// The shares of all units always add up to the measured power. Used by energy-split.yaml;
+// The shares of all units always add up to the measured power. Used by esphome/extras/energy-split.yaml;
 // tested by esphome/test/energy_split_test.cpp.
 #pragma once
 
