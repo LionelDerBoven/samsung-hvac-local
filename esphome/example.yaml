@@ -8,7 +8,7 @@ substitutions:
   web_username: !secret web_username
   web_password: !secret web_password
   # Helper component from the same checkout (the default fetches it from GitHub). For the
-  # remote form below, use the same ref as the packages: github://neutrinus/samsung-hvac-local@<ref>
+  # remote form below, use the same ref as the packages: github://LionelDerBoven/samsung-hvac-local@<ref>
   hvac_local_source: samsung-hvac-local/components
 
 esphome:
@@ -39,7 +39,7 @@ packages:
 
   # Remote form (no checkout needed, pin a release tag; web UI and energy split work too):
   # remote:
-  #   url: https://github.com/neutrinus/samsung-hvac-local
+  #   url: https://github.com/LionelDerBoven/samsung-hvac-local
   #   ref: main
   #   files:
   #     - esphome/samsung-hvac-bridge.yaml
