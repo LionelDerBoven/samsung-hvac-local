@@ -17,6 +17,7 @@ esphome:
   devices:
     - id: ${unit_id}
       name: "${unit_name}"
+      relation: via # a separate unit reached through the bridge (required since ESPHome 2026.12)
 
 samsung_ac:
   devices:

@@ -80,7 +80,7 @@ device. Things worth knowing:
 
 ```bash
 # validate / build with the pinned ESPHome container
-podman run --rm -v "$PWD":/config ghcr.io/esphome/esphome:2026.9.1 config esphome/example.yaml
+podman run --rm -v "$PWD":/config ghcr.io/esphome/esphome:2026.12.2 config esphome/example.yaml
 ```
 
 - `esphome/samsung-hvac-bridge.yaml`: core (bus component, contract, diagnostics)

@@ -19,7 +19,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - run: pip install esphome==2026.9.1
+      - run: pip install esphome==2026.12.2
       # Validate the example (with the web UI) the way a user includes it: repo checked out
       # next to the config, dummy secrets.
       - name: Validate example.yaml
@@ -52,9 +52,9 @@ jobs:
           path: |
             ~/.platformio
             esphome/test/.esphome
-          key: esphome-2026.9.1-${{ hashFiles('esphome/**/*.yaml') }}
-          restore-keys: esphome-2026.9.1-
-      - run: pip install esphome==2026.9.1
+          key: esphome-2026.12.2-${{ hashFiles('esphome/**/*.yaml') }}
+          restore-keys: esphome-2026.12.2-
+      - run: pip install esphome==2026.12.2
       - run: esphome compile esphome/test/multi-split.yaml
 
   bridge-unit-tests:
