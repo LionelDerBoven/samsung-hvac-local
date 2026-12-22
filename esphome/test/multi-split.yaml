@@ -2,8 +2,6 @@
 # Build it from the repository root:  esphome compile esphome/test/multi-split.yaml
 
 substitutions:
-  web_username: ci
-  web_password: ci
   hvac_local_source: ../../components # this checkout, relative to this config
 
 esphome:

@@ -5,8 +5,6 @@
 # afterwards updates go over the air.
 
 substitutions:
-  web_username: !secret web_username
-  web_password: !secret web_password
   # Helper component from the same checkout (the default fetches it from GitHub). For the
   # remote form below, use the same ref as the packages: github://LionelDerBoven/samsung-hvac-local@<ref>
   hvac_local_source: samsung-hvac-local/components

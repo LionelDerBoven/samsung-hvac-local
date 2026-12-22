@@ -26,7 +26,6 @@ jobs:
         run: |
           sed 's/^  # web: !include/  web: !include/' samsung-hvac-local/esphome/example.yaml > ci.yaml
           cat > secrets.yaml <<SECRETS
-          web_username: ci
           web_password: ci
           api_encryption_key: "$(openssl rand -base64 32)"
           ota_password: ci
