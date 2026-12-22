@@ -29,7 +29,7 @@ encrypted ESPHome API. The Samsung app (SmartThings) keeps working next to it.
    [`esphome/secrets.yaml.example`](esphome/secrets.yaml.example). Set the unit addresses and names,
    then flash it with ESPHome (USB the first time, over the air after that).
 3. **Find the addresses**: indoor units are usually `20.00.00`, `20.00.01`, … and the outdoor unit
-   is `10.00.00`. The bridge logs list every address it discovers.
+   is `10.00.00`. With `log_level: "DEBUG"` the bridge logs list every address it discovers ("Discovered devices").
 4. **Connect**: add the bridge in Home Assistant (ESPHome integration) or in Homey (Samsung HVAC Local app).
 
 | Your setup | Packages |

@@ -57,7 +57,7 @@ logger:
   level: ${log_level}
   logs:
     component: ERROR # hides "component took too long" warnings
-    samsung_ac: INFO
+    samsung_ac: ${log_level} # DEBUG shows "Discovered devices" and bus messages
     device_state_tracker: INFO # hides "No change in value"
 
 external_components:
