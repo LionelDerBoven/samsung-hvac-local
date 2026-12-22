@@ -17,8 +17,6 @@ import esphome.config_validation as cv
 import esphome.final_validate as fv
 from esphome.const import CONF_JS_INCLUDE
 
-CODEOWNERS = ["@neutrinus"]
-
 CONF_WEB_UI = "web_ui"
 WEB_UI_JS = Path(__file__).parent / "web" / "app.js"
 

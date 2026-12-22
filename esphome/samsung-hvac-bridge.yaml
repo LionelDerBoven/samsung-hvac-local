@@ -37,7 +37,7 @@ substitutions:
   # Where the hvac_local helper component (../components/hvac_local) comes from. The default
   # needs no checkout; set a local path (relative to your config) to work on the component, e.g.
   # hvac_local_source: samsung-hvac-local/components
-  hvac_local_source: github://neutrinus/samsung-hvac-local@main
+  hvac_local_source: github://LionelDerBoven/samsung-hvac-local@main
 
 esphome:
   project:
