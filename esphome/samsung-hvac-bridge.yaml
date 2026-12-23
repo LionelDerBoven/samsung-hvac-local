@@ -38,6 +38,8 @@ substitutions:
   # needs no checkout; set a local path (relative to your config) to work on the component, e.g.
   # hvac_local_source: samsung-hvac-local/components
   hvac_local_source: github://LionelDerBoven/samsung-hvac-local@main
+  # The Samsung bus component. Override it to try another version or a fork of it.
+  samsung_ac_source: github://omerfaruk-aran/esphome_samsung_hvac_bus@83e01f85486dc88f9c84614f7a1f657780dd4c57
 
 esphome:
   project:
@@ -61,7 +63,7 @@ logger:
     device_state_tracker: INFO # hides "No change in value"
 
 external_components:
-  - source: github://omerfaruk-aran/esphome_samsung_hvac_bus@83e01f85486dc88f9c84614f7a1f657780dd4c57
+  - source: ${samsung_ac_source}
     components: [samsung_ac]
   - source: ${hvac_local_source}
     components: [hvac_local]
