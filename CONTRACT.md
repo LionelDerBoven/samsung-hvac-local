@@ -60,6 +60,7 @@ system, not in the bridge. Every entity is optional: a client hides what is miss
 | binary_sensor | `Demand` (`demand`) | | On while the unit asks the outdoor unit for heating or cooling (non-NASA only, diagnostic) |
 | binary_sensor | `WindFree` (`windfree`) | | On while WindFree is active, as set with the remote. Read only (non-NASA only) |
 | binary_sensor | `Quiet` (`quiet`) | | On while Quiet (or Comfort) is active, as set with the remote. Read only (non-NASA only) |
+| text_sensor | `Error history` (`error_history`) | | Error codes the unit remembers, e.g. `E161, E161, E559`; `none` when empty (non-NASA only, inferred, diagnostic) |
 | sensor | `Estimated power` (`estimated_power`) | W | Optional (`extras/energy-split.yaml`): this unit's share of the outdoor power. An estimate. |
 | sensor | `Estimated energy` (`estimated_energy`) | kWh | Optional: cumulative `Estimated power`, kept across bridge restarts |
 
@@ -105,6 +106,7 @@ Behaviour of the unit itself, so clients can explain it:
 | sensor | `Condenser temperature` (`condenser_temperature`) | °C | Middle of the outdoor heat exchanger (non-NASA only, diagnostic) |
 | sensor | `Compressor sump temperature` (`compressor_sump_temperature`) | °C | Non-NASA only, diagnostic |
 | sensor | `Expansion valve A` (`expansion_valve_a`), `Expansion valve B` (`expansion_valve_b`), `Expansion valve C` (`expansion_valve_c`), `Expansion valve D` (`expansion_valve_d`) | steps | Valve positions (non-NASA only, diagnostic) |
+| sensor | `Port A gas pipe temperature` (`port_a_gas_pipe_temperature`), `Port A liquid pipe temperature` (`port_a_liquid_pipe_temperature`), `Port B gas pipe temperature` (`port_b_gas_pipe_temperature`), `Port B liquid pipe temperature` (`port_b_liquid_pipe_temperature`), `Port C gas pipe temperature` (`port_c_gas_pipe_temperature`), `Port C liquid pipe temperature` (`port_c_liquid_pipe_temperature`), `Port D gas pipe temperature` (`port_d_gas_pipe_temperature`), `Port D liquid pipe temperature` (`port_d_liquid_pipe_temperature`) | °C | Pipe temperatures at each port of the outdoor unit (non-NASA only, inferred, diagnostic) |
 | binary_sensor | `Four-way valve` (`four_way_valve`) | | On while the valve is energised for heating (non-NASA only, diagnostic) |
 
 Power and energy cover the outdoor unit. On a multi-split they are the total for all indoor

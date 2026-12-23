@@ -283,6 +283,114 @@ sensor:
       if (std::isfinite(v)) return v;
       return {};
 
+  # Pipe temperatures at each port, measured by the second board of the outdoor unit (messages 16
+  # to 18). Inferred from logs: which value is gas and which liquid follows from their levels while
+  # heating, and only port B was matched to its indoor unit by an event.
+  - platform: template
+    name: "Port A gas pipe temperature"
+    device_id: ${unit_id}
+    unit_of_measurement: °C
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      float v = hvac_local::non_nasa().outdoor().port_gas[0];
+      if (std::isfinite(v)) return v;
+      return {};
+  - platform: template
+    name: "Port A liquid pipe temperature"
+    device_id: ${unit_id}
+    unit_of_measurement: °C
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      float v = hvac_local::non_nasa().outdoor().port_liquid[0];
+      if (std::isfinite(v)) return v;
+      return {};
+  - platform: template
+    name: "Port B gas pipe temperature"
+    device_id: ${unit_id}
+    unit_of_measurement: °C
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      float v = hvac_local::non_nasa().outdoor().port_gas[1];
+      if (std::isfinite(v)) return v;
+      return {};
+  - platform: template
+    name: "Port B liquid pipe temperature"
+    device_id: ${unit_id}
+    unit_of_measurement: °C
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      float v = hvac_local::non_nasa().outdoor().port_liquid[1];
+      if (std::isfinite(v)) return v;
+      return {};
+  - platform: template
+    name: "Port C gas pipe temperature"
+    device_id: ${unit_id}
+    unit_of_measurement: °C
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      float v = hvac_local::non_nasa().outdoor().port_gas[2];
+      if (std::isfinite(v)) return v;
+      return {};
+  - platform: template
+    name: "Port C liquid pipe temperature"
+    device_id: ${unit_id}
+    unit_of_measurement: °C
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      float v = hvac_local::non_nasa().outdoor().port_liquid[2];
+      if (std::isfinite(v)) return v;
+      return {};
+  - platform: template
+    name: "Port D gas pipe temperature"
+    device_id: ${unit_id}
+    unit_of_measurement: °C
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      float v = hvac_local::non_nasa().outdoor().port_gas[3];
+      if (std::isfinite(v)) return v;
+      return {};
+  - platform: template
+    name: "Port D liquid pipe temperature"
+    device_id: ${unit_id}
+    unit_of_measurement: °C
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      float v = hvac_local::non_nasa().outdoor().port_liquid[3];
+      if (std::isfinite(v)) return v;
+      return {};
+
 binary_sensor:
   # Four-way valve energised: on while heating, off while cooling or defrosting
   - platform: template

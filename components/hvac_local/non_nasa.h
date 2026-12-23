@@ -2,7 +2,7 @@
 //
 // The samsung_ac component decodes only part of the non-NASA messages, and publishes less than it
 // decodes. This picks the rest out of the bytes received on the bus:
-//   1C (indoor unit)  filter counter (page 2 of the message)
+//   1C (indoor unit)  filter counter (page 2 of the message), error history (pages 7 and 8)
 //   20 (indoor unit)  whether the unit asks the outdoor unit for heating or cooling, filter alarm
 //   23 (indoor unit)  fan speed, WindFree and Quiet active
 //   24 (indoor unit)  probably the relative humidity (not confirmed)
@@ -14,6 +14,7 @@
 //   A5 (outdoor unit) the unit's own power figure in W
 //   F0 (outdoor unit) fan speed
 //   F1 (outdoor unit) positions of the four expansion valves
+//   16 to 18 (second board of the outdoor unit) gas and liquid pipe temperature of each port
 //   F3 (outdoor unit) inverter current and voltage, for units that never send the power message
 //                     8D, and the capacity requested by all indoor units
 // None of this is documented by Samsung: the layouts were worked out from logs of an AJ080RCJ4EG
@@ -24,7 +25,9 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <map>
+#include <string>
 #include <vector>
 
 namespace hvac_local {
@@ -58,6 +61,8 @@ struct NonNasaOutdoor {
   float four_way_valve = NAN;  // 0 or 1
   float fan_rpm = NAN;
   float expansion_valve[4] = {NAN, NAN, NAN, NAN};
+  float port_gas[4] = {NAN, NAN, NAN, NAN};     // pipe temperatures at port A to D, NAN = no sensor
+  float port_liquid[4] = {NAN, NAN, NAN, NAN};
 };
 
 class NonNasaReader {
@@ -110,9 +115,26 @@ class NonNasaReader {
     return u;
   }
 
+  // The error codes an indoor unit remembers (message 1C pages 7 and 8), in the order of the
+  // message, e.g. "E161, E161, E559, E161, E161". "none" when every place is empty, "" until
+  // both pages arrived.
+  std::string error_history(uint8_t address) const {
+    auto it = indoor_.find(address);
+    if (it == indoor_.end() || !it->second.errors_page7 || !it->second.errors_page8) return "";
+    std::string text;
+    for (uint16_t code : it->second.errors) {
+      if (code == 0) continue;
+      char buf[8];
+      snprintf(buf, sizeof(buf), "E%03X", code);  // the digits are stored one per four bits
+      if (!text.empty()) text += ", ";
+      text += buf;
+    }
+    return text.empty() ? "none" : text;
+  }
+
  private:
   static constexpr size_t FRAME = 14;
-  static constexpr uint8_t START = 0x32, END = 0x34, OUTDOOR = 0xC8, MAX_INDOOR = 0x0F;
+  static constexpr uint8_t START = 0x32, END = 0x34, OUTDOOR = 0xC8, VALVE_BOARD = 0xCC, MAX_INDOOR = 0x0F;
   static constexpr uint32_t MAX_AGE_MS = 120000, MAX_AGE_SLOW_MS = 600000;
   static constexpr float FILTER_COUNTER_FULL = 10000.0f;
 
@@ -120,6 +142,8 @@ class NonNasaReader {
   struct Received {
     NonNasaIndoor values;
     uint32_t temperatures_ms = 0, fan_ms = 0, demand_ms = 0, humidity_ms = 0, capacity_ms = 0, filter_ms = 0;
+    uint16_t errors[5] = {0, 0, 0, 0, 0};
+    bool errors_page7 = false, errors_page8 = false;
   };
 
   static uint32_t stamp(uint32_t now_ms) { return now_ms ? now_ms : 1; }
@@ -137,18 +161,28 @@ class NonNasaReader {
   uint16_t word(size_t i) const { return (buffer_[i] << 8) | buffer_[i + 1]; }
   float tenths(size_t i) const { return static_cast<int16_t>(word(i)) / 10.0f; }
   float degrees(size_t i) const { return buffer_[i] - 55.0f; }
+  float port_temperature(size_t i) const { return word(i) == 0xFE0C ? NAN : tenths(i); }
 
   // Reads the complete message in the buffer. True for a power message.
   bool read_message(uint32_t now_ms) {
     const uint8_t src = buffer_[1], cmd = buffer_[3];
     if (src <= MAX_INDOOR) {
       if (cmd != 0x1C && cmd != 0x20 && cmd != 0x23 && cmd != 0x24 && cmd != 0x2F && cmd != 0x40) return false;
-      if (cmd == 0x1C && buffer_[4] != 2) return false;  // the counter is on page 2 of 9
       Received &r = indoor_[src];
       if (cmd == 0x1C) {
-        // Counts up while the unit runs and stops at 10000, where the filter alarm comes on
-        r.values.filter_use = std::fmin(word(9), FILTER_COUNTER_FULL) * 100.0f / FILTER_COUNTER_FULL;
-        r.filter_ms = stamp(now_ms);
+        const uint8_t page = buffer_[4];  // one of 9 per message
+        if (page == 2) {
+          // Counts up while the unit runs and stops at 10000, where the filter alarm comes on
+          r.values.filter_use = std::fmin(word(9), FILTER_COUNTER_FULL) * 100.0f / FILTER_COUNTER_FULL;
+          r.filter_ms = stamp(now_ms);
+        } else if (page == 7) {
+          for (size_t i = 0; i < 3; i++) r.errors[i] = word(5 + 2 * i);
+          r.errors_page7 = true;
+        } else if (page == 8) {
+          r.errors[3] = word(5);
+          r.errors[4] = word(10);
+          r.errors_page8 = true;
+        }
       } else if (cmd == 0x40) {
         // Byte 9: capacity of the unit in its present mode, 27 heating and 21 cooling for a unit
         // of 3.2 and 2.5 kW, less with WindFree. Low bits of byte 11: 0 while the unit gets
@@ -175,6 +209,17 @@ class NonNasaReader {
         r.values.pipe_in = tenths(8);
         r.values.pipe_out = tenths(10);
         r.temperatures_ms = stamp(now_ms);
+      }
+      return false;
+    }
+    if (src == VALVE_BOARD) {
+      // Port A is last in message 16 and alone in 18; B, C and D follow backwards in 17
+      if (cmd == 0x16) {
+        for (size_t i = 0; i < 4; i++) outdoor_.port_gas[i] = port_temperature(10 - 2 * i);
+      } else if (cmd == 0x17) {
+        for (size_t i = 1; i < 4; i++) outdoor_.port_liquid[i] = port_temperature(12 - 2 * i);
+      } else if (cmd == 0x18) {
+        outdoor_.port_liquid[0] = port_temperature(4);
       }
       return false;
     }

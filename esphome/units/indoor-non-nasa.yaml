@@ -191,3 +191,17 @@ binary_sensor:
       float v = hvac_local::non_nasa().indoor(0x${address}, millis()).wind_free;
       if (std::isfinite(v)) return v > 0;
       return {};
+
+text_sensor:
+  # Message 1C, pages 7 and 8: the error codes the unit remembers, e.g. "E161, E161, E559". Not
+  # the present state: see Error code of the outdoor unit for that. Which one is the newest is not known.
+  - platform: template
+    name: "Error history"
+    device_id: ${unit_id}
+    icon: mdi:history
+    entity_category: diagnostic
+    update_interval: 60s
+    lambda: |-
+      std::string v = hvac_local::non_nasa().error_history(0x${address});
+      if (v.empty()) return {};
+      return v;

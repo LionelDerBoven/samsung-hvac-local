@@ -154,6 +154,28 @@ int main() {
     check("filter counter expires", std::isnan(r.indoor(0x01, 700000).filter_use));
   }
   {
+    // Messages 16 to 18 of the second board and 1C pages 7 and 8, as logged
+    NonNasaReader r;
+    check("no port temperatures yet", std::isnan(r.outdoor().port_gas[0]) && std::isnan(r.outdoor().port_liquid[0]));
+    r.feed(frame(0xCC, 0x16, {0x00, 0x83, 0x00, 0xD7, 0x00, 0xF2, 0x00, 0xAA}), 0);
+    r.feed(frame(0xCC, 0x17, {0xFE, 0x0C, 0x00, 0xE0, 0x00, 0xED, 0x00, 0xD4}), 0);
+    r.feed(frame(0xCC, 0x18, {0x00, 0xEB, 0xFE, 0x0C, 0, 0, 0, 0}), 0);
+    const float *g = r.outdoor().port_gas, *l = r.outdoor().port_liquid;
+    check("gas pipes A to D", near(g[0], 17.0f) && near(g[1], 24.2f) && near(g[2], 21.5f) && near(g[3], 13.1f));
+    check("liquid pipes A to D", near(l[0], 23.5f) && near(l[1], 21.2f) && near(l[2], 23.7f) && near(l[3], 22.4f));
+    r.feed(frame(0xCC, 0x18, {0xFE, 0x0C, 0xFE, 0x0C, 0, 0, 0, 0}), 0);
+    check("no sensor", std::isnan(r.outdoor().port_liquid[0]));
+
+    check("no error history yet", r.error_history(0x01).empty());
+    r.feed(frame(0x01, 0x1C, {0x07, 0x01, 0x61, 0x01, 0x61, 0x05, 0x59, 0x00}), 0);
+    check("one page is not enough", r.error_history(0x01).empty());
+    r.feed(frame(0x01, 0x1C, {0x08, 0x05, 0x59, 0x00, 0x00, 0x00, 0x01, 0x61}), 0);
+    check("error history", r.error_history(0x01) == "E161, E161, E559, E559, E161");
+    r.feed(frame(0x02, 0x1C, {0x07, 0, 0, 0, 0, 0, 0, 0}), 0);
+    r.feed(frame(0x02, 0x1C, {0x08, 0, 0, 0, 0, 0, 0, 0}), 0);
+    check("empty error history", r.error_history(0x02) == "none" && r.error_history(0x03).empty());
+  }
+  {
     NonNasaReader r;
     r.feed(frame(0xC8, 0xC0, {0x8A, 0, 0x84, 0, 59, 0, 88, 53}), 0);
     check("heating: valve on, discharge 33, condenser -2",
