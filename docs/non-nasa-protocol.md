@@ -90,13 +90,14 @@ The bridge publishes the pipe temperatures of `16` to `18`. All *inferred*:
 ## Single split
 
 Seen on a second system: one indoor unit AR12RXWXCWKNEU (address `00`) on its own outdoor unit
-(`c8`), three logs of 20 to 60 s on one day, stopped and heating at 47 to 59 Hz. The messages above
+(`c8`), four logs of 20 to 60 s on one day, stopped and heating at 47 to 67 Hz. The messages above
 apply, with these differences. All of it is inferred from those logs.
 
 - No board `cc`, so no port temperatures, and no `a5` in two logs that each covered the tenth
   second of a minute: this unit does not report its own power.
 - `f3` byte 9 (voltage) stays 0; current, capacity request and maximum frequency are as above.
-  Byte 7 was 25 and 31 while stopped and 49 to 56 while running, one or two above the frequency.
+  Byte 7 was 25 and 31 while stopped and rose from 49 to 60 while the frequency rose from 47 to
+  67 Hz. Unknown.
 - `f1` holds one valve: bytes 4-5 its position (480 at rest, 160 to 174 while heating), byte 6 the
   compressor frequency in Hz (the same number as `f0` byte 7), byte 8 `10` while running, byte 11 `80`.
 - `c1` repeats the valve position in bytes 4-5; byte 8 (sump temperature) is `ff`.
@@ -106,8 +107,8 @@ Messages of the outdoor unit that the multi split never sent:
 | Cmd | Content |
 |---|---|
 | `8d` | To `00` and, every half second, to `f0`: the indoor unit's state back. Byte 4 = byte 8 of `20` (power and mode), byte 5 = fan (low three bits of `20` byte 7), byte 8 = low byte of the room temperature in 0.1 °C, bytes 9-10 = pipe out temperature in 0.1 °C (both follow `2f` within a second or two). `samsung_ac` reads this message as power figures, which it does not hold here. |
-| `f4` | Byte 6 = probably the DC link voltage in 2 V: 318 to 320 V while stopped, 304 to 316 V while running, the range `f3` showed on the multi split. Byte 4 `3d` while stopped and `40` while running, byte 7 moves between 0 and 5. Unknown. |
-| `82` | Two pages in turn, byte 4 = 1 or 2. Page 1 bytes 5 and 6 = compressor frequency in Hz (0 while stopped, 49, 53, 59 with `f0`). Page 2 zero. |
+| `f4` | Byte 6 = probably the DC link voltage in 2 V: 318 to 320 V while stopped, 304 to 316 V while running, the range `f3` showed on the multi split. Byte 4 `3d` while stopped, `40` and later `41` while running, byte 7 moves between 0 and 5. Unknown. |
+| `82` | Two pages in turn, byte 4 = 1 or 2. Page 1 bytes 5 and 6 = compressor frequency in Hz (0 while stopped, 49, 53, 59, 67 with `f0`). Page 2 zero. |
 | `a9` | Byte 8 = byte 6 of `c0` (four-way valve and compressor bits): `00` stopped, `84` heating. Byte 7 constant `8f`. |
 | `80` | `00 00 00 00 05` while stopped, `00 02 00 50 05` while heating. Byte 7 is not the set temperature (it read `50` at set 21 and at set 25). Unknown. |
 | `e6` | Two constant pages, `01 01 93 1a 17 11 06` and `02 03 72 3c 17 11 17`. The last three bytes read as dates (2017-11-06 and 2017-11-17), so possibly software versions. |
