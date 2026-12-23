@@ -2,13 +2,16 @@
 #
 # Use this instead of units/indoor.yaml when the logs list short addresses under "Discovered
 # devices" (Indoor: 00, 01, ... and Outdoor: c8). These units report less than NASA units: no
-# presets, filter counters, display light, auto clean or defrost state per room.
+# presets, filter reset, display light, auto clean or defrost state per room.
 #
 # Include once per indoor unit, with vars:
 #   address:   address of the indoor unit, "00" to "03" (keep the quotes)
 #   unit_id:   short id, lowercase, no spaces, e.g. living
 #   unit_name: display name of the unit (sub-device), e.g. "Living"
 #   room_temperature_offset (optional, default 0): added to the room temperature
+#
+# Include units/outdoor-non-nasa.yaml too: it reads the messages with the temperatures in 0.1 °C.
+# Without them this falls back to the whole degrees of samsung_ac.
 #
 # Also set these substitutions in your config (the protocol has no such features):
 #   cap_windfree, cap_quiet, cap_fast, cap_sleep, cap_eco, cap_longreach: "false"
@@ -34,24 +37,171 @@ samsung_ac:
           temperature_step:
             target_temperature: 1 # whole degrees only on this protocol
             current_temperature: 1
-      room_temperature:
-        name: "Room temperature"
-        device_id: ${unit_id}
+      room_temperature: # whole degrees; published below with a decimal
+        id: ${unit_id}_room_whole
+        internal: true
         on_value:
           - lambda: id(bus_seen) = true; id(last_bus_ms) = millis();
       indoor_eva_in_temperature:
-        name: "EVA in temperature"
-        device_id: ${unit_id}
-        entity_category: diagnostic
+        id: ${unit_id}_eva_in_whole
+        internal: true
       indoor_eva_out_temperature:
-        name: "EVA out temperature"
-        device_id: ${unit_id}
-        entity_category: diagnostic
+        id: ${unit_id}_eva_out_whole
+        internal: true
 
 sensor:
-  # Never gets a value: this protocol has no capacity request per room, so extras/energy-split.yaml
-  # falls back to the gap between set and room temperature.
+  # Message 2F (see components/hvac_local/non_nasa.h), sent about every 15 s
   - platform: template
+    name: "Room temperature"
+    device_id: ${unit_id}
+    unit_of_measurement: °C
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    update_interval: 15s
+    lambda: |-
+      float t = hvac_local::non_nasa().indoor(0x${address}, millis()).room;
+      if (std::isfinite(t)) return t + (${room_temperature_offset});
+      if (id(${unit_id}_room_whole).has_state()) return id(${unit_id}_room_whole).state;
+      return {};
+  - platform: template
+    name: "EVA in temperature"
+    device_id: ${unit_id}
+    unit_of_measurement: °C
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      float t = hvac_local::non_nasa().indoor(0x${address}, millis()).pipe_in;
+      if (std::isfinite(t)) return t;
+      if (id(${unit_id}_eva_in_whole).has_state()) return id(${unit_id}_eva_in_whole).state;
+      return {};
+  - platform: template
+    name: "EVA out temperature"
+    device_id: ${unit_id}
+    unit_of_measurement: °C
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      float t = hvac_local::non_nasa().indoor(0x${address}, millis()).pipe_out;
+      if (std::isfinite(t)) return t;
+      if (id(${unit_id}_eva_out_whole).has_state()) return id(${unit_id}_eva_out_whole).state;
+      return {};
+  # Message 24. Behaves like the relative humidity at the unit, but that is not confirmed.
+  - platform: template
+    name: "Room humidity"
+    device_id: ${unit_id}
+    unit_of_measurement: "%"
+    device_class: humidity
+    state_class: measurement
+    accuracy_decimals: 0
+    update_interval: 15s
+    lambda: |-
+      float v = hvac_local::non_nasa().indoor(0x${address}, millis()).humidity;
+      if (std::isfinite(v)) return v;
+      return {};
+  - platform: template
+    name: "Fan speed"
+    device_id: ${unit_id}
+    unit_of_measurement: rpm
+    icon: mdi:fan
+    state_class: measurement
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      float v = hvac_local::non_nasa().indoor(0x${address}, millis()).fan_rpm;
+      if (std::isfinite(v)) return v;
+      return {};
+  # Message 40: capacity the unit asks of the outdoor unit, 0 while it asks nothing. The scale is
+  # inferred: one unit heating gives the 3.2 kW that the outdoor unit reports as the total.
+  # Weights the power split of extras/energy-split.yaml.
+  - platform: template
+    name: "Capacity request"
     id: ${unit_id}_capacity_request
-    internal: true
-    update_interval: never
+    device_id: ${unit_id}
+    unit_of_measurement: kW
+    device_class: power
+    state_class: measurement
+    accuracy_decimals: 2
+    entity_category: diagnostic
+    update_interval: 10s
+    lambda: |-
+      float v = hvac_local::non_nasa().indoor(0x${address}, millis()).capacity_request_kw;
+      if (std::isfinite(v)) return v;
+      return {};
+  # Message 1C, page 2: the unit's filter counter. It stops at 10000, where the filter alarm comes
+  # on, and a filter reset on the remote sets it to 0.
+  - platform: template
+    name: "Filter usage"
+    device_id: ${unit_id}
+    unit_of_measurement: "%"
+    state_class: measurement
+    icon: mdi:air-filter
+    accuracy_decimals: 1
+    update_interval: 60s
+    lambda: |-
+      float v = hvac_local::non_nasa().indoor(0x${address}, millis()).filter_use;
+      if (std::isfinite(v)) return v;
+      return {};
+
+binary_sensor:
+  # On while the unit asks the outdoor unit for heating or cooling (message 20). Off while the
+  # room is warm or cool enough, or the unit is off.
+  - platform: template
+    name: "Demand"
+    device_id: ${unit_id}
+    icon: mdi:fire
+    entity_category: diagnostic
+    lambda: |-
+      float v = hvac_local::non_nasa().indoor(0x${address}, millis()).demand;
+      if (std::isfinite(v)) return v > 0;
+      return {};
+  # The unit asks for a filter cleaning (message 20). Reset it with the remote.
+  - platform: template
+    name: "Filter alarm"
+    device_id: ${unit_id}
+    device_class: problem
+    icon: mdi:air-filter
+    entity_category: diagnostic
+    lambda: |-
+      float v = hvac_local::non_nasa().indoor(0x${address}, millis()).filter_alarm;
+      if (std::isfinite(v)) return v > 0;
+      return {};
+  # Quiet as set with the remote (message 23); the remote's Comfort option sets it too. Read only.
+  - platform: template
+    name: "Quiet"
+    device_id: ${unit_id}
+    icon: mdi:volume-off
+    lambda: |-
+      float v = hvac_local::non_nasa().indoor(0x${address}, millis()).quiet;
+      if (std::isfinite(v)) return v > 0;
+      return {};
+  # WindFree as set with the remote (message 23). Read only: no command for it is known.
+  - platform: template
+    name: "WindFree"
+    device_id: ${unit_id}
+    icon: mdi:weather-windy
+    lambda: |-
+      float v = hvac_local::non_nasa().indoor(0x${address}, millis()).wind_free;
+      if (std::isfinite(v)) return v > 0;
+      return {};
+
+text_sensor:
+  # Message 1C, pages 7 and 8: the error codes the unit remembers, e.g. "E161, E161, E559". Not
+  # the present state: see Error code of the outdoor unit for that. Which one is the newest is not known.
+  - platform: template
+    name: "Error history"
+    device_id: ${unit_id}
+    icon: mdi:history
+    entity_category: diagnostic
+    update_interval: 60s
+    lambda: |-
+      std::string v = hvac_local::non_nasa().error_history(0x${address});
+      if (v.empty()) return {};
+      return v;

@@ -3,7 +3,7 @@
 Loads esphome/test/multi-split.yaml (every package and extra) with ESPHome itself, lists
 each entity as (unit kind, domain, name) and compares that with the entity tables of
 CONTRACT.md and the role tables of homey-app/lib/contract.js. The non-NASA packages
-(esphome/test/non-nasa.yaml) offer fewer entities: those only have to be in CONTRACT.md.
+(esphome/test/non-nasa.yaml) offer other entities: those only have to be in CONTRACT.md.
 
 Run from the repository root:  python esphome/test/check_contract.py
 """
@@ -138,7 +138,7 @@ def main():
         problems.append(f"bridge entity missing in CONTRACT.md: {e}")
     for e in sorted(non_nasa - contract):
         problems.append(f"non-NASA entity missing in CONTRACT.md: {e}")
-    for e in sorted(contract - bridge):
+    for e in sorted(contract - bridge - non_nasa):
         problems.append(f"CONTRACT.md entity the bridge does not create: {e}")
     for e in sorted(homey - contract):
         problems.append(f"Homey role not in CONTRACT.md: {e}")

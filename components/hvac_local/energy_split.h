@@ -3,8 +3,9 @@
 // The outdoor unit measures the power of the whole system. This splits it over the indoor
 // units that are switched on, weighted by the capacity each one requests from the outdoor
 // unit (NASA 0x4211). That request already follows the gap between set and room temperature,
-// so it is not weighted again. When a running unit has not reported its capacity request,
-// all running units are weighted by |target - room| (clamped to 0.5..5 K) instead.
+// so it is not weighted again. Non-NASA units send theirs in message 40. When a running unit
+// has not reported one, all running units are weighted by how far the room still is from
+// its target instead: up to 5 K, and nothing for a room more than 1 K past its target.
 // With every unit off, the standby power is split evenly.
 //
 // The shares of all units always add up to the measured power. Used by esphome/extras/energy-split.yaml;
@@ -20,14 +21,14 @@ namespace hvac_local {
 struct UnitLoad {
   bool on = false;
   float demand = NAN;  // capacity request in kW, NAN = unknown
-  float delta = NAN;   // target - room temperature in K, NAN = unknown
+  float delta = NAN;   // K still to heat or cool, negative = past the target, NAN = unknown
 };
 
 using UnitLoads = std::map<std::string, UnitLoad>;
 
 inline float fallback_weight(const UnitLoad &u) {
   if (!std::isfinite(u.delta)) return 1.0f;
-  return std::fmin(5.0f, std::fmax(0.5f, std::fabs(u.delta)));
+  return std::fmin(5.0f, std::fmax(0.0f, u.delta + 1.0f));
 }
 
 // Power in W attributed to `unit`, out of `total_w` measured by the outdoor unit.
@@ -56,6 +57,7 @@ inline float split_power(float total_w, const UnitLoads &units, const std::strin
     if (demand_sum > 0.0f) return total_w * me.demand / demand_sum;
     return total_w / running;  // all running units idle (thermo off): split evenly
   }
+  if (fallback_sum <= 0.0f) return total_w / running;  // every room past its target
   return total_w * fallback_weight(me) / fallback_sum;
 }
 

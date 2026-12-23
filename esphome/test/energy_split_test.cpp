@@ -59,12 +59,16 @@ int main() {
   near("idle running split evenly", split_power(100, idle, "a"), 50);
   near("idle off unit", split_power(100, idle, "c"), 0);
 
-  // Capacity request unknown: fall back to |target - room|, clamped to 0.5..5.
-  UnitLoads fb{{"a", load(true, NAN, -3.0f)}, {"b", load(true, NAN, 1.0f)}};
+  // Capacity request unknown: fall back to the K still to go + 1, clamped to 0..5.
+  UnitLoads fb{{"a", load(true, NAN, 2.0f)}, {"b", load(true, NAN, 0.0f)}};
   near("fallback delta 3:1", split_power(400, fb, "a"), 300);
   near("fallback sum", sum(400, fb), 400);
   UnitLoads clamp{{"a", load(true, NAN, 20.0f)}, {"b", load(true, NAN, 0.0f)}};
-  near("fallback clamps 5:0.5", split_power(1100, clamp, "a"), 1000);
+  near("fallback clamps 5:1", split_power(1200, clamp, "a"), 1000);
+  UnitLoads warm{{"a", load(true, NAN, 5.0f)}, {"b", load(true, NAN, -5.0f)}};
+  near("room past its target gets nothing", split_power(800, warm, "b"), 0);
+  UnitLoads all_warm{{"a", load(true, NAN, -6.0f)}, {"b", load(true, NAN, -3.0f)}};
+  near("all past the target split evenly", split_power(800, all_warm, "b"), 400);
   // One unit without a request switches everybody to the fallback, so shares still add up.
   UnitLoads mixed{{"a", load(true, 4.0f, 2.0f)}, {"b", load(true, NAN, 2.0f)}};
   near("mixed known/unknown split by delta", split_power(600, mixed, "a"), 300);
