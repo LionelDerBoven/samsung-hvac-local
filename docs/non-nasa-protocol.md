@@ -58,11 +58,11 @@ The outdoor unit sends each of these every 5 s, alternating between two indoor a
 | `c0` | Decoded by `samsung_ac` for its log: 4 operation mode (`88` standby, `8a` running), 6 bit `0x80` four-way valve (on = heating) and bit `0x04` compressor, 8 outdoor temperature + 55, 10 discharge temperature + 55, 11 condenser temperature + 55. The component reads temperatures above 72 °C as Fahrenheit and prints negative ones as 250 and up; take the byte minus 55. |
 | `c1` | 8 compressor sump temperature + 55. |
 | `c3` | Byte 7: `00` while stopped, `37` then `41` after a start. Unknown. |
-| `a5` | Bytes 8-9: a 16-bit value that changes about once a minute (0 while stopped; 2893 then 2937 while running at 66 Hz). Unknown. |
+| `a5` | *Inferred:* bytes 8-9 = input power of the outdoor unit in W, renewed once a minute, about ten seconds past the minute, and lagging like an average of the minute before. Seen: 0 while stopped, 382 at 20 Hz, about 1500 at 41 Hz, about 2900 at 68 Hz. It matches the current of `f3` times 230 V within 10 % in steady state. Bytes 4 to 7 `ff`. |
 | `f0` | Decoded by `samsung_ac`: 4 protection flags (bit `0x20` defrost), 5 to 7 order, target and current compressor frequency in Hz, 10 error code. *Inferred:* byte 8 = outdoor fan speed in 10 rpm (ramps 0 to 650 at a start; the component keeps only its two lowest bits). Byte 9 `40` from shortly before a start until shortly after a stop. |
 | `f1` | Four 16-bit expansion valve positions in steps, A to D. *Inferred:* valve A to D serve indoor address 00 to 03; 480 while initialising, 170 for a room that heats, 80 for an idle room. |
 | `f2` | Bytes 4-5: a fifth valve position (480 at initialisation, then towards 0). Unknown which valve. |
-| `f3` | 4 maximum frequency in Hz, 5 total capacity request in 0.1 kW, 8 inverter current in 0.1 A, 9 DC link voltage in 2 V. Current times voltage gives a plausible compressor power; the component's own value is ten times lower. |
+| `f3` | 4 maximum frequency in Hz, 5 total capacity request in 0.1 kW, 8 inverter current in 0.1 A, 9 DC link voltage in 2 V. Current times this voltage is about 30 % above the power in `a5`, and current times 230 V matches it, so the current is probably the mains input current. The component's own power value is ten times too low. |
 | `f5`, `f8` | Counters and constant pages (identification). Unknown. |
 | `c2`, `c5`, `ef` | Constant. |
 | `c6` | To `d0`: lets a registered controller send its commands (used by `samsung_ac`). |

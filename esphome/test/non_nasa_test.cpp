@@ -70,6 +70,17 @@ int main() {
     check("compressor off", r.feed(frame(0xC8, 0xF3, {0, 0, 0, 0, 0, 160, 0, 0}), 0) && near(r.outdoor().power_w, 0));
   }
   {
+    // Logged at 41 Hz: A5 says 1510 W while F3 has 6.6 A at 306 V (2020 W)
+    NonNasaReader r;
+    const Bytes later_f3 = frame(0xC8, 0xF3, {0x38, 0x20, 0x04, 0x80, 0x42, 0x99, 0x0A, 0x00});
+    r.feed(later_f3, 0);
+    check("F3 alone", near(r.outdoor().power_w, 2019.6f) && std::isnan(r.outdoor().measured_power_w));
+    check("A5 is a power message", r.feed(frame(0xC8, 0xA5, {0xFF, 0xFF, 0xFF, 0xFF, 0x05, 0xE6, 0, 0}), 0));
+    check("A5 wins", near(r.outdoor().power_w, 1510) && near(r.outdoor().measured_power_w, 1510));
+    r.feed(later_f3, 0);
+    check("A5 keeps winning", near(r.outdoor().power_w, 1510) && near(r.outdoor().inverter_power_w, 2019.6f));
+  }
+  {
     // Logged from unit 00; message 20 showed 23, 30 and 31 °C at the same time. The checksum in
     // the log (d6) is over destination c8.
     const Bytes logged{0x32, 0x00, 0xC8, 0x2F, 0x00, 0xD2, 0x00, 0xE9, 0x01, 0x33, 0x01, 0x39, 0xD6, 0x34};

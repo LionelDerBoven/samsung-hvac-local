@@ -9,7 +9,8 @@
 #
 #   power_factor (optional, default 1): multiplies Power and Energy, to match a real power meter
 #
-# Power is the compressor inverter only (current x DC link voltage, message F3, or message 8D on
+# Power is the unit's own figure in W (message A5, renewed once a minute) where the unit sends it.
+# Otherwise it is the compressor inverter only (current x DC link voltage, message F3, or message 8D on
 # units that send that); fans and electronics are not included. There is no energy counter in the
 # AC: the bridge counts Energy from Power and keeps it across restarts.
 
@@ -30,7 +31,7 @@ samsung_ac:
         device_id: ${unit_id}
         on_value:
           - lambda: id(bus_seen) = true; id(last_bus_ms) = millis();
-      outdoor_instantaneous_power: # message 8D; F3 wins when the unit sends both
+      outdoor_instantaneous_power: # message 8D; A5 and F3 win when the unit sends them
         id: ${unit_id}_power_8d
         internal: true
         on_value:

@@ -9,6 +9,7 @@
 //                     whole degrees, rounded down
 //   C0 (outdoor unit) four-way valve, discharge and condenser temperature
 //   C1 (outdoor unit) compressor sump temperature
+//   A5 (outdoor unit) the unit's own power figure in W
 //   F0 (outdoor unit) fan speed
 //   F1 (outdoor unit) positions of the four expansion valves
 //   F3 (outdoor unit) inverter current and voltage, for units that never send the power message
@@ -41,7 +42,9 @@ struct NonNasaIndoor {
 
 // Values of the outdoor unit, NAN = not received yet.
 struct NonNasaOutdoor {
-  float power_w = NAN;  // inverter (compressor) power
+  float power_w = NAN;           // the best figure: measured_power_w when the unit sends it, else inverter_power_w
+  float measured_power_w = NAN;  // message A5: the unit's own figure, renewed once a minute
+  float inverter_power_w = NAN;  // message F3: current x DC link voltage, about 30 % above A5 where both exist
   float current_a = NAN;
   float voltage_v = NAN;            // DC link of the inverter
   float capacity_request_kw = NAN;  // of all indoor units together
@@ -55,7 +58,7 @@ struct NonNasaOutdoor {
 
 class NonNasaReader {
  public:
-  // Feeds received bytes, in chunks of any size. True when they completed at least one power (F3)
+  // Feeds received bytes, in chunks of any size. True when they completed at least one power (A5 or F3)
   // message.
   bool feed(const std::vector<uint8_t> &bytes, uint32_t now_ms) {
     bool power = false;
@@ -156,6 +159,9 @@ class NonNasaReader {
     }
     if (src != OUTDOOR) return false;
     switch (cmd) {
+      case 0xA5:
+        outdoor_.measured_power_w = outdoor_.power_w = word(8);
+        return true;
       case 0xC0:
         outdoor_.four_way_valve = (buffer_[6] & 0x80) ? 1.0f : 0.0f;
         outdoor_.discharge = degrees(10);
@@ -174,7 +180,8 @@ class NonNasaReader {
         // Inverter current in 0.1 A and DC link voltage in 2 V steps
         outdoor_.current_a = buffer_[8] / 10.0f;
         outdoor_.voltage_v = buffer_[9] * 2.0f;
-        outdoor_.power_w = outdoor_.current_a * outdoor_.voltage_v;
+        outdoor_.inverter_power_w = outdoor_.current_a * outdoor_.voltage_v;
+        if (std::isnan(outdoor_.measured_power_w)) outdoor_.power_w = outdoor_.inverter_power_w;
         outdoor_.capacity_request_kw = buffer_[5] / 10.0f;
         return true;
       default:
