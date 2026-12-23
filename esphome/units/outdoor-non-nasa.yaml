@@ -7,8 +7,14 @@
 #   unit_id:   short id, e.g. outdoor
 #   unit_name: display name of the sub-device, e.g. "Outdoor unit"
 #
-# Energy is counted by the bridge from the reported power (there is no counter in the AC), so it
-# restarts from zero when the bridge restarts. Home Assistant handles that.
+#   power_factor (optional, default 1): multiplies Power and Energy, to match a real power meter
+#
+# Power is the compressor inverter only (current x DC link voltage, message F3, or message 8D on
+# units that send that); fans and electronics are not included. There is no energy counter in the
+# AC: the bridge counts Energy from Power and keeps it across restarts.
+
+defaults:
+  power_factor: "1"
 
 esphome:
   devices:
@@ -24,14 +30,11 @@ samsung_ac:
         device_id: ${unit_id}
         on_value:
           - lambda: id(bus_seen) = true; id(last_bus_ms) = millis();
-      outdoor_instantaneous_power:
-        name: "Power"
-        device_id: ${unit_id}
+      outdoor_instantaneous_power: # message 8D; F3 wins when the unit sends both
+        id: ${unit_id}_power_8d
+        internal: true
         on_value:
-          - lambda: id(hvac_outdoor_power_w) = x;
-      outdoor_cumulative_energy:
-        name: "Energy"
-        device_id: ${unit_id}
+          - lambda: if (!hvac_local::non_nasa_power().seen()) id(${unit_id}_power).publish_state(x);
       error_code:
         name: "Error code"
         device_id: ${unit_id}
@@ -82,6 +85,16 @@ samsung_ac:
                 }
                 id(${unit_id}_in_defrost) = deice;
 
+# Message F3 is not published by samsung_ac: read it from the received bytes (see
+# components/hvac_local/non_nasa_power.h). Nothing is logged by this.
+uart:
+  debug:
+    direction: RX
+    sequence:
+      - lambda: |-
+          auto &p = hvac_local::non_nasa_power();
+          if (p.feed(bytes)) id(${unit_id}_power).publish_state(p.power_w());
+
 globals:
   - id: ${unit_id}_defrost_cycles
     type: uint32_t
@@ -92,6 +105,33 @@ globals:
     initial_value: "false"
 
 sensor:
+  - platform: template
+    name: "Power"
+    id: ${unit_id}_power
+    device_id: ${unit_id}
+    unit_of_measurement: W
+    device_class: power
+    state_class: measurement
+    accuracy_decimals: 0
+    update_interval: never
+    filters:
+      - multiply: ${power_factor}
+      - throttle_average: 10s # reported every 2 to 3 s
+    on_value:
+      - lambda: id(hvac_outdoor_power_w) = x;
+  - platform: integration
+    name: "Energy"
+    device_id: ${unit_id}
+    sensor: ${unit_id}_power
+    time_unit: h
+    integration_method: left
+    restore: true
+    unit_of_measurement: kWh
+    device_class: energy
+    state_class: total_increasing
+    accuracy_decimals: 3
+    filters:
+      - multiply: 0.001
   # Defrost cycles seen by this bridge (kept across restarts). Many cycles per day in mild,
   # humid weather are normal; a sudden rise can point at a dirty coil or low refrigerant.
   - platform: template

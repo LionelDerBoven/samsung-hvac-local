@@ -47,7 +47,8 @@ encrypted ESPHome API. The Samsung app (SmartThings) keeps working next to it.
 ## Limits
 
 - **Older, non-NASA units** (see above) report less: no presets, climate action, filter counters, display light
-  or auto clean, and energy is counted by the bridge. This support is new and has had little testing on
+  or auto clean, and power covers the compressor only (energy is
+  counted by the bridge; set `power_factor` if you can compare it with a real meter). This support is new and has had little testing on
   real units.
 - **Deep standby**: some time after the AC is switched off, it stops talking on the bus. The
   bridge then shows no fresh data (`Bus active` off, status LED orange) until the AC wakes up.
@@ -70,8 +71,8 @@ device. Things worth knowing:
   Individual devices*. It is the AC's own counter, so restarts of the bridge do not cause gaps or spikes.
 - **Energy per room (multi-split)**: include [`extras/energy-split.yaml`](esphome/extras/energy-split.yaml)
   once per indoor unit for `Estimated power` / `Estimated energy` on each indoor unit. The outdoor power is
-  split by the capacity each unit requests from the outdoor unit (NASA 0x4211), falling back to the gap
-  between set and room temperature. The shares add up to the measured total, but per room it is an
+  split by the capacity each unit requests from the outdoor unit (NASA 0x4211), falling back to how
+  far each room still is from its set temperature. The shares add up to the measured total, but per room it is an
   estimate. In the energy dashboard, add the outdoor `Energy` as the total and these as its children.
 - **Outdoor diagnostics**: compressor frequency, discharge and condenser temperatures, fan speed, current,
   voltage, operation mode and a defrost cycle counter. They are disabled by default; enable them on the

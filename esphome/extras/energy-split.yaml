@@ -30,7 +30,10 @@ sensor:
       load.on = c->mode != climate::CLIMATE_MODE_OFF;
       auto *req = id(${unit_id}_capacity_request);
       if (req->has_state()) load.demand = req->state;
-      load.delta = c->target_temperature - c->current_temperature;  // NAN while unknown
+      load.delta = c->target_temperature - c->current_temperature;  // K to heat, NAN while unknown
+      if (c->mode == climate::CLIMATE_MODE_COOL || c->mode == climate::CLIMATE_MODE_DRY) load.delta = -load.delta;
+      if (c->mode == climate::CLIMATE_MODE_HEAT_COOL || c->mode == climate::CLIMATE_MODE_AUTO) load.delta = fabsf(load.delta);
+      if (c->mode == climate::CLIMATE_MODE_FAN_ONLY) load.delta = -10.0f;  // no compressor power
       if (!id(hvac_bus_active).state) return 0.0f;  // stale outdoor power: count nothing
       return hvac_local::update_and_split("${unit_id}", load, id(hvac_outdoor_power_w));
 
