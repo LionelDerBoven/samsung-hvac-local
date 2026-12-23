@@ -126,6 +126,20 @@ The indoor unit's `25` behaves differently here: byte 8 is `03` only for 25 s af
 compressor and byte 4 turns `01` about six minutes after the unit is switched off, until it is
 switched on again. Unknown.
 
+Checked the other way round against a two-hour log of the multi split (127 255 messages, four
+indoor units, mostly stopped, with 14 minutes of heating at up to 2.8 kW at the end):
+
+- `80`, `82`, `88`, `8d`, `8f`, `a9`, `c9`, `e6`, `f4` and `db` do not occur once.
+- `c5` is all zero in all 5594 messages, through the heating run too. That run was shorter than the
+  15 minutes the single split needed for its first count, so the counter is not ruled out there.
+- `c2` never changes: `33 00 00 00 00 ff 00 00`, also at the start of the compressor.
+- `f5` bytes 6 to 10 are zero: 256 addresses in turn with content in bytes 5 and 11 only.
+- `25` byte 8 is `03` in 1955 of 1960 messages and `00` in the other five, so it does not mark the
+  25 s after a stop there.
+
+So the start steps, the stop steps and the session number of `db` are known from the single split
+only.
+
 ## Checked against a sub-meter
 
 Both systems run behind one MID sub-meter (it shows W, VA, var, A, V and the power factor). On
