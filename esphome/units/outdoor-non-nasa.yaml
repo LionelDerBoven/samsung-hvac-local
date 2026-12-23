@@ -57,7 +57,7 @@ samsung_ac:
           accuracy_decimals: 0
           icon: mdi:sine-wave
           entity_category: diagnostic
-          - name: "Compressor target frequency"
+        - name: "Compressor target frequency"
           device_id: ${unit_id}
           message: 0xF006
           unit_of_measurement: Hz
@@ -66,7 +66,7 @@ samsung_ac:
           accuracy_decimals: 0
           icon: mdi:sine-wave
           entity_category: diagnostic
-          - name: "Fan level"
+        - name: "Fan level"
           device_id: ${unit_id}
           message: 0xF008
           state_class: measurement
