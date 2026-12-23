@@ -92,6 +92,19 @@ sensor:
       if (std::isfinite(t)) return t;
       if (id(${unit_id}_eva_out_whole).has_state()) return id(${unit_id}_eva_out_whole).state;
       return {};
+  - platform: template
+    name: "Fan speed"
+    device_id: ${unit_id}
+    unit_of_measurement: rpm
+    icon: mdi:fan
+    state_class: measurement
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      float v = hvac_local::non_nasa().indoor(0x${address}, millis()).fan_rpm;
+      if (std::isfinite(v)) return v;
+      return {};
   # Weight of this unit for extras/energy-split.yaml. The protocol has no capacity request per room;
   # the opening of the unit's expansion valve at the outdoor unit says how much refrigerant it gets.
   # Assumes valve A to D serve address 00 to 03 (seen on an AJ080RCJ4EG: the valves of the rooms
@@ -106,4 +119,26 @@ sensor:
       if (unit > 3) return {};
       float steps = hvac_local::non_nasa().outdoor().expansion_valve[unit];
       if (std::isfinite(steps)) return steps;
+      return {};
+
+binary_sensor:
+  # On while the unit asks the outdoor unit for heating or cooling (message 20). Off while the
+  # room is warm or cool enough, or the unit is off.
+  - platform: template
+    name: "Demand"
+    device_id: ${unit_id}
+    icon: mdi:fire
+    entity_category: diagnostic
+    lambda: |-
+      float v = hvac_local::non_nasa().indoor(0x${address}, millis()).demand;
+      if (std::isfinite(v)) return v > 0;
+      return {};
+  # WindFree as set with the remote (message 23). Read only: no command for it is known.
+  - platform: template
+    name: "WindFree"
+    device_id: ${unit_id}
+    icon: mdi:weather-windy
+    lambda: |-
+      float v = hvac_local::non_nasa().indoor(0x${address}, millis()).wind_free;
+      if (std::isfinite(v)) return v > 0;
       return {};

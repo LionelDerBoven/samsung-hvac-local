@@ -92,7 +92,7 @@ podman run --rm -v "$PWD":/config ghcr.io/esphome/esphome:2026.12.2 config espho
 - `esphome/samsung-hvac-bridge.yaml`: core (bus component, contract, diagnostics)
 - `esphome/units/`: indoor and outdoor unit packages; `esphome/boards/`: hardware packages
 - `components/hvac_local/`: helper ESPHome component, loaded by the bridge package (web UI script, energy split)
-- `components/hvac_local/energy_split.h`: power split per indoor unit; `non_nasa.h`: extra values of non-NASA systems; unit tests in `esphome/test/` (`esphome/test/run.sh`)
+- `components/hvac_local/energy_split.h`: power split per indoor unit; `non_nasa.h`: extra values of non-NASA systems ([protocol notes](docs/non-nasa-protocol.md)); unit tests in `esphome/test/` (`esphome/test/run.sh`)
 - `esphome/test/multi-split.yaml`: CI build with every package and extra (`esphome compile esphome/test/multi-split.yaml`)
 - `esphome/test/check_contract.py`: checks that entity names match between the packages, `CONTRACT.md` and the Homey app
 

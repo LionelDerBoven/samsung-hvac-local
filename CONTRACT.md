@@ -56,6 +56,9 @@ system, not in the bridge. Every entity is optional: a client hides what is miss
 | switch | `Display light` (`display_light`) | | Display of the indoor unit on/off (NASA 0x4016). The unit does not report changes made elsewhere; the bridge reads it at boot, after each command and on power changes. |
 | binary_sensor | `Display light valid` (`display_light_valid`) | | On when `Display light` holds a confirmed state (diagnostic) |
 | sensor | `Capacity request` (`capacity_request`) | kW | Capacity the unit requests from the outdoor unit (NASA 0x4211, diagnostic) |
+| sensor | `Fan speed` (`fan_speed`) | rpm | Indoor fan (non-NASA only, diagnostic) |
+| binary_sensor | `Demand` (`demand`) | | On while the unit asks the outdoor unit for heating or cooling (non-NASA only, diagnostic) |
+| binary_sensor | `WindFree` (`windfree`) | | On while WindFree is active, as set with the remote. Read only (non-NASA only) |
 | sensor | `Estimated power` (`estimated_power`) | W | Optional (`extras/energy-split.yaml`): this unit's share of the outdoor power. An estimate. |
 | sensor | `Estimated energy` (`estimated_energy`) | kWh | Optional: cumulative `Estimated power`, kept across bridge restarts |
 
@@ -95,10 +98,9 @@ Behaviour of the unit itself, so clients can explain it:
 | sensor | `Compressor target frequency` (`compressor_target_frequency`) | Hz | NASA 0x8237, diagnostic |
 | sensor | `Discharge temperature` (`discharge_temperature`) | °C | Compressor discharge (NASA 0x820A, non-NASA message C0, diagnostic) |
 | sensor | `Condenser out temperature` (`condenser_out_temperature`) | °C | Outdoor heat exchanger outlet (NASA 0x8218, diagnostic) |
-| sensor | `Fan speed` (`fan_speed`) | rpm | Outdoor fan (NASA 0x823D, diagnostic) |
+| sensor | `Fan speed` (`fan_speed`) | rpm | Outdoor fan (NASA 0x823D, non-NASA message F0, diagnostic) |
 | sensor | `Defrost cycles` (`defrost_cycles`) | | Defrost cycles seen by the bridge, cumulative (diagnostic) |
 | sensor | `Total capacity request` (`total_capacity_request`) | kW | Capacity requested by all indoor units together (non-NASA only, diagnostic) |
-| sensor | `Fan level` (`fan_level`) | | Outdoor fan level reported by the unit (non-NASA only, diagnostic) |
 | sensor | `Condenser temperature` (`condenser_temperature`) | °C | Middle of the outdoor heat exchanger (non-NASA only, diagnostic) |
 | sensor | `Compressor sump temperature` (`compressor_sump_temperature`) | °C | Non-NASA only, diagnostic |
 | sensor | `Expansion valve A` (`expansion_valve_a`), `Expansion valve B` (`expansion_valve_b`), `Expansion valve C` (`expansion_valve_c`), `Expansion valve D` (`expansion_valve_d`) | steps | Valve positions (non-NASA only, diagnostic) |

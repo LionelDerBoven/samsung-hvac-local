@@ -2,14 +2,18 @@
 //
 // The samsung_ac component decodes only part of the non-NASA messages, and publishes less than it
 // decodes. This picks the rest out of the bytes received on the bus:
+//   20 (indoor unit)  whether the unit asks the outdoor unit for heating or cooling
+//   23 (indoor unit)  fan speed, WindFree active
 //   2F (indoor unit)  room and pipe temperatures in 0.1 °C; message 20 has the same values in
 //                     whole degrees, rounded down
 //   C0 (outdoor unit) four-way valve, discharge and condenser temperature
 //   C1 (outdoor unit) compressor sump temperature
+//   F0 (outdoor unit) fan speed
 //   F1 (outdoor unit) positions of the four expansion valves
 //   F3 (outdoor unit) inverter current and voltage, for units that never send the power message
 //                     8D, and the capacity requested by all indoor units
-// Seen on an AJ080RCJ4EG. Used by esphome/units/*-non-nasa.yaml; tested by
+// None of this is documented by Samsung: the layouts were worked out from logs of an AJ080RCJ4EG
+// with four AR09RXWXCWKNEU, see docs/non-nasa-protocol.md. Used by esphome/units/*-non-nasa.yaml; tested by
 // esphome/test/non_nasa_test.cpp.
 #pragma once
 
@@ -21,11 +25,14 @@
 
 namespace hvac_local {
 
-// Temperatures of one indoor unit in °C, NAN = not known (any more).
+// Values of one indoor unit, NAN = not known (any more). Temperatures in °C.
 struct NonNasaIndoor {
   float room = NAN;
   float pipe_in = NAN;
   float pipe_out = NAN;
+  float fan_rpm = NAN;
+  float wind_free = NAN;  // 0 or 1
+  float demand = NAN;     // 1 while the unit asks for heating or cooling, else 0
 };
 
 // Values of the outdoor unit, NAN = not received yet.
@@ -38,6 +45,7 @@ struct NonNasaOutdoor {
   float condenser = NAN;
   float sump = NAN;
   float four_way_valve = NAN;  // 0 or 1
+  float fan_rpm = NAN;
   float expansion_valve[4] = {NAN, NAN, NAN, NAN};
 };
 
@@ -63,12 +71,24 @@ class NonNasaReader {
 
   const NonNasaOutdoor &outdoor() const { return outdoor_; }
 
-  // Last temperatures of an indoor unit; all NAN when it sent none in the last two minutes
-  // (it normally does every 15 s).
+  // Last values of an indoor unit. A value is NAN when its message did not arrive in the last
+  // two minutes (they normally come every 15 s or faster).
   NonNasaIndoor indoor(uint8_t address, uint32_t now_ms) const {
+    NonNasaIndoor u;
     auto it = indoor_.find(address);
-    if (it == indoor_.end() || now_ms - it->second.received_ms > MAX_AGE_MS) return {};
-    return it->second.values;
+    if (it == indoor_.end()) return u;
+    const Received &r = it->second;
+    if (fresh(r.temperatures_ms, now_ms)) {
+      u.room = r.values.room;
+      u.pipe_in = r.values.pipe_in;
+      u.pipe_out = r.values.pipe_out;
+    }
+    if (fresh(r.fan_ms, now_ms)) {
+      u.fan_rpm = r.values.fan_rpm;
+      u.wind_free = r.values.wind_free;
+    }
+    if (fresh(r.demand_ms, now_ms)) u.demand = r.values.demand;
+    return u;
   }
 
  private:
@@ -76,10 +96,16 @@ class NonNasaReader {
   static constexpr uint8_t START = 0x32, END = 0x34, OUTDOOR = 0xC8, MAX_INDOOR = 0x0F;
   static constexpr uint32_t MAX_AGE_MS = 120000;
 
+  // When each group of values arrived; 0 = never (a message at exactly 0 ms counts as 1 ms).
   struct Received {
     NonNasaIndoor values;
-    uint32_t received_ms;
+    uint32_t temperatures_ms = 0, fan_ms = 0, demand_ms = 0;
   };
+
+  static uint32_t stamp(uint32_t now_ms) { return now_ms ? now_ms : 1; }
+  static bool fresh(uint32_t received_ms, uint32_t now_ms) {
+    return received_ms != 0 && now_ms - received_ms <= MAX_AGE_MS;
+  }
 
   bool valid() const {
     if (buffer_[FRAME - 1] != END) return false;
@@ -95,9 +121,23 @@ class NonNasaReader {
   // Reads the complete message in the buffer. True for a power message.
   bool read_message(uint32_t now_ms) {
     const uint8_t src = buffer_[1], cmd = buffer_[3];
-    if (src <= MAX_INDOOR && cmd == 0x2F) {
-      // Bytes 4 and 5 hold the unit's own working target, some degrees above the set temperature
-      indoor_[src] = {{tenths(6), tenths(8), tenths(10)}, now_ms};
+    if (src <= MAX_INDOOR) {
+      if (cmd != 0x20 && cmd != 0x23 && cmd != 0x2F) return false;
+      Received &r = indoor_[src];
+      if (cmd == 0x20) {
+        r.values.demand = (buffer_[9] & 0x0C) ? 1.0f : 0.0f;
+        r.demand_ms = stamp(now_ms);
+      } else if (cmd == 0x23) {
+        r.values.wind_free = (buffer_[4] & 0x10) ? 1.0f : 0.0f;
+        r.values.fan_rpm = buffer_[7] * 10.0f;
+        r.fan_ms = stamp(now_ms);
+      } else {
+        // Bytes 4 and 5 hold the unit's own working target, some degrees above the set temperature
+        r.values.room = tenths(6);
+        r.values.pipe_in = tenths(8);
+        r.values.pipe_out = tenths(10);
+        r.temperatures_ms = stamp(now_ms);
+      }
       return false;
     }
     if (src != OUTDOOR) return false;
@@ -109,6 +149,9 @@ class NonNasaReader {
         return false;
       case 0xC1:
         outdoor_.sump = degrees(8);
+        return false;
+      case 0xF0:
+        outdoor_.fan_rpm = buffer_[8] * 10.0f;
         return false;
       case 0xF1:
         for (size_t i = 0; i < 4; i++) outdoor_.expansion_valve[i] = word(4 + 2 * i);

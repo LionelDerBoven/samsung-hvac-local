@@ -83,6 +83,28 @@ int main() {
     NonNasaReader w;
     w.feed(logged, 0xFFFFFF00u);
     check("clock wraps around", near(w.indoor(0x00, 0x100).room, 23.3f));
+    NonNasaReader z;
+    z.feed(logged, 0);
+    check("message at time zero", near(z.indoor(0x00, 5).room, 23.3f));
+  }
+  {
+    // Logged from unit 01 while cooling: fan at 1030 rpm, then WindFree switched on with the remote
+    NonNasaReader r;
+    r.feed(frame(0x01, 0x23, {0x00, 0, 0, 0x67, 0, 0, 0, 0x03}), 1000);
+    auto u = r.indoor(0x01, 1000);
+    check("fan speed, WindFree off", near(u.fan_rpm, 1030) && near(u.wind_free, 0));
+    check("fan message alone gives nothing else", std::isnan(u.room) && std::isnan(u.demand));
+    r.feed(frame(0x01, 0x23, {0x10, 0, 0, 0x5F, 0, 0, 0, 0x03}), 2000);
+    check("WindFree on", near(r.indoor(0x01, 2000).wind_free, 1) && near(r.indoor(0x01, 2000).fan_rpm, 950));
+    // Message 20 as logged: no demand (0x10), then demand (0x1C)
+    r.feed(frame(0x01, 0x20, {0x47, 0x51, 0x53, 0xFD, 0x82, 0x10, 0x00, 0x55}), 3000);
+    check("no demand", near(r.indoor(0x01, 3000).demand, 0));
+    r.feed(frame(0x01, 0x20, {0x47, 0x50, 0x51, 0xFD, 0x82, 0x1C, 0x00, 0x54}), 4000);
+    check("demand", near(r.indoor(0x01, 4000).demand, 1));
+    check("groups expire separately",
+          std::isnan(r.indoor(0x01, 123000).fan_rpm) && near(r.indoor(0x01, 123000).demand, 1));
+    r.feed(frame(0xC8, 0xF0, {0, 20, 20, 20, 0x41, 0x40, 0, 0}), 0);
+    check("outdoor fan speed", near(r.outdoor().fan_rpm, 650));
   }
   {
     NonNasaReader r;

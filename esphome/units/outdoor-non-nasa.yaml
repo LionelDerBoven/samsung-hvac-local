@@ -66,13 +66,6 @@ samsung_ac:
           accuracy_decimals: 0
           icon: mdi:sine-wave
           entity_category: diagnostic
-        - name: "Fan level"
-          device_id: ${unit_id}
-          message: 0xF008
-          state_class: measurement
-          accuracy_decimals: 0
-          icon: mdi:fan
-          entity_category: diagnostic
         # Defrost control active: counted below
         - id: ${unit_id}_defrost_control
           internal: true
@@ -186,6 +179,19 @@ sensor:
     update_interval: 15s
     lambda: |-
       float v = hvac_local::non_nasa().outdoor().capacity_request_kw;
+      if (std::isfinite(v)) return v;
+      return {};
+  - platform: template
+    name: "Fan speed"
+    device_id: ${unit_id}
+    unit_of_measurement: rpm
+    icon: mdi:fan
+    accuracy_decimals: 0
+    state_class: measurement
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      float v = hvac_local::non_nasa().outdoor().fan_rpm;
       if (std::isfinite(v)) return v;
       return {};
   - platform: template
