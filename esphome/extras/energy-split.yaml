@@ -1,9 +1,8 @@
 # Samsung HVAC Local: estimated power and energy per indoor unit (multi-split)
 #
 # The outdoor unit measures the whole system. This package splits that power over the indoor
-# units, weighted by the capacity each unit requests from the outdoor unit (NASA 0x4211, or the
-# expansion valve opening on non-NASA systems; see
-# components/hvac_local/energy_split.h for the exact rules). The result is an estimate: the shares always add up to
+# units, weighted by the capacity each unit requests from the outdoor unit (NASA 0x4211, message 40
+# on non-NASA systems; see components/hvac_local/energy_split.h for the exact rules). The result is an estimate: the shares always add up to
 # the outdoor unit's Power, but how it divides between rooms is the bridge's best guess.
 #
 # Include once per indoor unit, with the same unit_id as its units/indoor.yaml:

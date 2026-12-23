@@ -2,7 +2,7 @@
 #
 # Use this instead of units/indoor.yaml when the logs list short addresses under "Discovered
 # devices" (Indoor: 00, 01, ... and Outdoor: c8). These units report less than NASA units: no
-# presets, filter counters, display light, auto clean or defrost state per room.
+# presets, filter reset, display light, auto clean or defrost state per room.
 #
 # Include once per indoor unit, with vars:
 #   address:   address of the indoor unit, "00" to "03" (keep the quotes)
@@ -118,20 +118,36 @@ sensor:
       float v = hvac_local::non_nasa().indoor(0x${address}, millis()).fan_rpm;
       if (std::isfinite(v)) return v;
       return {};
-  # Weight of this unit for extras/energy-split.yaml. The protocol has no capacity request per room;
-  # the opening of the unit's expansion valve at the outdoor unit says how much refrigerant it gets.
-  # Assumes valve A to D serve address 00 to 03 (seen on an AJ080RCJ4EG: the valves of the rooms
-  # that heat are wide open). Units with a higher address get no value, and the split falls back
-  # to the gap between set and room temperature.
+  # Message 40: capacity the unit asks of the outdoor unit, 0 while it asks nothing. The scale is
+  # inferred: one unit heating gives the 3.2 kW that the outdoor unit reports as the total.
+  # Weights the power split of extras/energy-split.yaml.
   - platform: template
+    name: "Capacity request"
     id: ${unit_id}_capacity_request
-    internal: true
+    device_id: ${unit_id}
+    unit_of_measurement: kW
+    device_class: power
+    state_class: measurement
+    accuracy_decimals: 2
+    entity_category: diagnostic
     update_interval: 10s
     lambda: |-
-      const unsigned unit = 0x${address};
-      if (unit > 3) return {};
-      float steps = hvac_local::non_nasa().outdoor().expansion_valve[unit];
-      if (std::isfinite(steps)) return steps;
+      float v = hvac_local::non_nasa().indoor(0x${address}, millis()).capacity_request_kw;
+      if (std::isfinite(v)) return v;
+      return {};
+  # Message 1C, page 2: the unit's filter counter. It stops at 10000, where the filter alarm comes
+  # on, and a filter reset on the remote sets it to 0.
+  - platform: template
+    name: "Filter usage"
+    device_id: ${unit_id}
+    unit_of_measurement: "%"
+    state_class: measurement
+    icon: mdi:air-filter
+    accuracy_decimals: 1
+    update_interval: 60s
+    lambda: |-
+      float v = hvac_local::non_nasa().indoor(0x${address}, millis()).filter_use;
+      if (std::isfinite(v)) return v;
       return {};
 
 binary_sensor:

@@ -2,11 +2,13 @@
 //
 // The samsung_ac component decodes only part of the non-NASA messages, and publishes less than it
 // decodes. This picks the rest out of the bytes received on the bus:
+//   1C (indoor unit)  filter counter (page 2 of the message)
 //   20 (indoor unit)  whether the unit asks the outdoor unit for heating or cooling, filter alarm
 //   23 (indoor unit)  fan speed, WindFree and Quiet active
 //   24 (indoor unit)  probably the relative humidity (not confirmed)
 //   2F (indoor unit)  room and pipe temperatures in 0.1 °C; message 20 has the same values in
 //                     whole degrees, rounded down
+//   40 (indoor unit)  capacity the unit requests from the outdoor unit
 //   C0 (outdoor unit) four-way valve, discharge and condenser temperature
 //   C1 (outdoor unit) compressor sump temperature
 //   A5 (outdoor unit) the unit's own power figure in W
@@ -37,7 +39,9 @@ struct NonNasaIndoor {
   float quiet = NAN;      // 0 or 1; the remote's Comfort option sets it too
   float demand = NAN;     // 1 while the unit asks for heating or cooling, else 0
   float filter_alarm = NAN;  // 0 or 1
+  float filter_use = NAN;    // % of the run time after which the unit raises the filter alarm
   float humidity = NAN;   // %, probably: see docs/non-nasa-protocol.md
+  float capacity_request_kw = NAN;  // what the unit asks of the outdoor unit, 0 while it asks nothing
 };
 
 // Values of the outdoor unit, NAN = not received yet.
@@ -79,7 +83,8 @@ class NonNasaReader {
   const NonNasaOutdoor &outdoor() const { return outdoor_; }
 
   // Last values of an indoor unit. A value is NAN when its message did not arrive in the last
-  // two minutes (they normally come every 15 s or faster).
+  // two minutes (they normally come every 15 s or faster). The filter counter comes every two
+  // minutes and changes slowly: it is kept for ten.
   NonNasaIndoor indoor(uint8_t address, uint32_t now_ms) const {
     NonNasaIndoor u;
     auto it = indoor_.find(address);
@@ -100,23 +105,26 @@ class NonNasaReader {
       u.filter_alarm = r.values.filter_alarm;
     }
     if (fresh(r.humidity_ms, now_ms)) u.humidity = r.values.humidity;
+    if (fresh(r.capacity_ms, now_ms)) u.capacity_request_kw = r.values.capacity_request_kw;
+    if (fresh(r.filter_ms, now_ms, MAX_AGE_SLOW_MS)) u.filter_use = r.values.filter_use;
     return u;
   }
 
  private:
   static constexpr size_t FRAME = 14;
   static constexpr uint8_t START = 0x32, END = 0x34, OUTDOOR = 0xC8, MAX_INDOOR = 0x0F;
-  static constexpr uint32_t MAX_AGE_MS = 120000;
+  static constexpr uint32_t MAX_AGE_MS = 120000, MAX_AGE_SLOW_MS = 600000;
+  static constexpr float FILTER_COUNTER_FULL = 10000.0f;
 
   // When each group of values arrived; 0 = never (a message at exactly 0 ms counts as 1 ms).
   struct Received {
     NonNasaIndoor values;
-    uint32_t temperatures_ms = 0, fan_ms = 0, demand_ms = 0, humidity_ms = 0;
+    uint32_t temperatures_ms = 0, fan_ms = 0, demand_ms = 0, humidity_ms = 0, capacity_ms = 0, filter_ms = 0;
   };
 
   static uint32_t stamp(uint32_t now_ms) { return now_ms ? now_ms : 1; }
-  static bool fresh(uint32_t received_ms, uint32_t now_ms) {
-    return received_ms != 0 && now_ms - received_ms <= MAX_AGE_MS;
+  static bool fresh(uint32_t received_ms, uint32_t now_ms, uint32_t max_age_ms = MAX_AGE_MS) {
+    return received_ms != 0 && now_ms - received_ms <= max_age_ms;
   }
 
   bool valid() const {
@@ -134,9 +142,22 @@ class NonNasaReader {
   bool read_message(uint32_t now_ms) {
     const uint8_t src = buffer_[1], cmd = buffer_[3];
     if (src <= MAX_INDOOR) {
-      if (cmd != 0x20 && cmd != 0x23 && cmd != 0x24 && cmd != 0x2F) return false;
+      if (cmd != 0x1C && cmd != 0x20 && cmd != 0x23 && cmd != 0x24 && cmd != 0x2F && cmd != 0x40) return false;
+      if (cmd == 0x1C && buffer_[4] != 2) return false;  // the counter is on page 2 of 9
       Received &r = indoor_[src];
-      if (cmd == 0x20) {
+      if (cmd == 0x1C) {
+        // Counts up while the unit runs and stops at 10000, where the filter alarm comes on
+        r.values.filter_use = std::fmin(word(9), FILTER_COUNTER_FULL) * 100.0f / FILTER_COUNTER_FULL;
+        r.filter_ms = stamp(now_ms);
+      } else if (cmd == 0x40) {
+        // Byte 9: capacity of the unit in its present mode, 27 heating and 21 cooling for a unit
+        // of 3.2 and 2.5 kW, less with WindFree. Low bits of byte 11: 0 while the unit gets
+        // nothing, 4 near its target (the outdoor unit then counts 9/16 of the capacity), 5 to 7 full.
+        const uint8_t level = buffer_[11] & 0x07;
+        const float full_kw = buffer_[9] * 19.0f / 160.0f;
+        r.values.capacity_request_kw = level == 0 ? 0.0f : level <= 4 ? full_kw * 9.0f / 16.0f : full_kw;
+        r.capacity_ms = stamp(now_ms);
+      } else if (cmd == 0x20) {
         r.values.demand = (buffer_[9] & 0x0C) ? 1.0f : 0.0f;
         r.values.filter_alarm = (buffer_[9] & 0x10) ? 1.0f : 0.0f;
         r.demand_ms = stamp(now_ms);

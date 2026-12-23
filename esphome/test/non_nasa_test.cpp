@@ -127,6 +127,33 @@ int main() {
     check("outdoor fan speed", near(r.outdoor().fan_rpm, 650));
   }
   {
+    // Message 40 as logged from unit 01: heating before the compressor ran, with full capacity,
+    // near its target, and cooling with WindFree
+    NonNasaReader r;
+    check("no capacity request yet", std::isnan(r.indoor(0x01, 0).capacity_request_kw));
+    r.feed(frame(0x01, 0x40, {0x20, 0, 0, 0, 0x60, 0x1B, 0x00, 0x40}), 1000);
+    check("asks nothing", near(r.indoor(0x01, 1000).capacity_request_kw, 0));
+    r.feed(frame(0x01, 0x40, {0x20, 0, 0, 0, 0x60, 0x1B, 0x00, 0x47}), 2000);
+    check("full heating capacity 3.2 kW", near(r.indoor(0x01, 2000).capacity_request_kw, 3.21f));
+    r.feed(frame(0x01, 0x40, {0x20, 0, 0, 0, 0x60, 0x1B, 0x00, 0x45}), 2000);
+    check("still full one step lower", near(r.indoor(0x01, 2000).capacity_request_kw, 3.21f));
+    r.feed(frame(0x01, 0x40, {0x20, 0, 0, 0, 0x60, 0x1B, 0x00, 0x44}), 3000);
+    check("reduced near the target: 1.8 kW", near(r.indoor(0x01, 3000).capacity_request_kw, 1.80f));
+    r.feed(frame(0x01, 0x40, {0x20, 0, 0, 0, 0x60, 0x15, 0x00, 0x47}), 4000);
+    check("cooling capacity 2.5 kW", near(r.indoor(0x01, 4000).capacity_request_kw, 2.49f));
+    check("capacity request expires", std::isnan(r.indoor(0x01, 125000).capacity_request_kw));
+
+    // Message 1C page 2 as logged: counter full (10000) on unit 00, 5 on unit 01 after a filter reset
+    r.feed(frame(0x00, 0x1C, {0x02, 0x6E, 0x5A, 0xF9, 0x00, 0x27, 0x10, 0x00}), 5000);
+    r.feed(frame(0x01, 0x1C, {0x02, 0x6E, 0x5C, 0x5B, 0x00, 0x00, 0x05, 0x00}), 5000);
+    check("filter due", near(r.indoor(0x00, 5000).filter_use, 100));
+    check("filter just reset", near(r.indoor(0x01, 5000).filter_use, 0.05f));
+    r.feed(frame(0x01, 0x1C, {0x05, 0x03, 0xE4, 0, 0, 0, 0, 0}), 6000);  // page 5: the fan speed
+    check("other pages are not the counter", near(r.indoor(0x01, 6000).filter_use, 0.05f));
+    check("filter counter outlives the two minutes between its messages", near(r.indoor(0x01, 300000).filter_use, 0.05f));
+    check("filter counter expires", std::isnan(r.indoor(0x01, 700000).filter_use));
+  }
+  {
     NonNasaReader r;
     r.feed(frame(0xC8, 0xC0, {0x8A, 0, 0x84, 0, 59, 0, 88, 53}), 0);
     check("heating: valve on, discharge 33, condenser -2",

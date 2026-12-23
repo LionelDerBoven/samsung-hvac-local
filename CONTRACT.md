@@ -46,7 +46,7 @@ system, not in the bridge. Every entity is optional: a client hides what is miss
 | sensor | `Room humidity` (`room_humidity`) | % | Relative humidity |
 | sensor | `EVA in temperature` (`eva_in_temperature`) | °C | Evaporator inlet (diagnostic) |
 | sensor | `EVA out temperature` (`eva_out_temperature`) | °C | Evaporator outlet (diagnostic) |
-| sensor | `Filter usage` (`filter_usage`) | % | Filter usage, 100 % = clean the filter |
+| sensor | `Filter usage` (`filter_usage`) | % | Filter usage, 100 % = clean the filter (non-NASA: the unit's own counter, message 1C) |
 | sensor | `Filter hours` (`filter_hours`) | h | Hours since the last filter reset (NASA 0x4222) |
 | sensor | `Filter capacity` (`filter_capacity`) | h | Hours until a cleaning is due (NASA 0x42E5) |
 | binary_sensor | `Filter alarm` (`filter_alarm`) | | On = the unit asks for a filter cleaning (NASA 0x4027, non-NASA message 20) |
@@ -55,7 +55,7 @@ system, not in the bridge. Every entity is optional: a client hides what is miss
 | binary_sensor | `Defrosting` (`defrosting`) | | On while the unit defrosts (NASA 0x402E) |
 | switch | `Display light` (`display_light`) | | Display of the indoor unit on/off (NASA 0x4016). The unit does not report changes made elsewhere; the bridge reads it at boot, after each command and on power changes. |
 | binary_sensor | `Display light valid` (`display_light_valid`) | | On when `Display light` holds a confirmed state (diagnostic) |
-| sensor | `Capacity request` (`capacity_request`) | kW | Capacity the unit requests from the outdoor unit (NASA 0x4211, diagnostic) |
+| sensor | `Capacity request` (`capacity_request`) | kW | Capacity the unit requests from the outdoor unit (NASA 0x4211, non-NASA message 40 with an inferred scale; diagnostic) |
 | sensor | `Fan speed` (`fan_speed`) | rpm | Indoor fan (non-NASA only, diagnostic) |
 | binary_sensor | `Demand` (`demand`) | | On while the unit asks the outdoor unit for heating or cooling (non-NASA only, diagnostic) |
 | binary_sensor | `WindFree` (`windfree`) | | On while WindFree is active, as set with the remote. Read only (non-NASA only) |

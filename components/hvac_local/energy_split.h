@@ -3,9 +3,8 @@
 // The outdoor unit measures the power of the whole system. This splits it over the indoor
 // units that are switched on, weighted by the capacity each one requests from the outdoor
 // unit (NASA 0x4211). That request already follows the gap between set and room temperature,
-// so it is not weighted again. Non-NASA units have no such request: the opening of each unit's
-// expansion valve takes its place. When a running unit has reported neither,
-// all running units are weighted by how far the room still is from
+// so it is not weighted again. Non-NASA units send theirs in message 40. When a running unit
+// has not reported one, all running units are weighted by how far the room still is from
 // its target instead: up to 5 K, and nothing for a room more than 1 K past its target.
 // With every unit off, the standby power is split evenly.
 //
@@ -21,7 +20,7 @@ namespace hvac_local {
 
 struct UnitLoad {
   bool on = false;
-  float demand = NAN;  // capacity request in kW (or expansion valve steps), NAN = unknown
+  float demand = NAN;  // capacity request in kW, NAN = unknown
   float delta = NAN;   // K still to heat or cool, negative = past the target, NAN = unknown
 };
 

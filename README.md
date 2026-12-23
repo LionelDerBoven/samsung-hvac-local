@@ -46,7 +46,7 @@ encrypted ESPHome API. The Samsung app (SmartThings) keeps working next to it.
 
 ## Limits
 
-- **Older, non-NASA units** (see above) report less: no presets, climate action, filter counters, display light
+- **Older, non-NASA units** (see above) report less: no presets, climate action, filter reset, display light
   or auto clean. Power is the unit's own figure where it sends one, else the compressor only (energy is
   counted by the bridge; set `power_factor` if you can compare it with a real meter). This support is new and has had little testing on
   real units.
