@@ -95,6 +95,7 @@ Behaviour of the unit itself, so clients can explain it:
 | binary_sensor | `Error` (`error`) | | On while `Error code` is not 0 |
 | sensor | `Current` (`current`) | A | Diagnostic |
 | sensor | `Voltage` (`voltage`) | V | Diagnostic |
+| sensor | `Mains voltage` (`mains_voltage`) | V | Estimated from the DC link voltage of the inverter (non-NASA only, inferred, diagnostic) |
 | text_sensor | `Operation mode` (`operation_mode`) | | Outdoor driving mode, e.g. `OP_NORMAL`, `OP_DEICE` (NASA 0x8001, diagnostic) |
 | sensor | `Compressor frequency` (`compressor_frequency`) | Hz | Running frequency (NASA 0x8238, diagnostic) |
 | sensor | `Compressor target frequency` (`compressor_target_frequency`) | Hz | NASA 0x8237, diagnostic |
