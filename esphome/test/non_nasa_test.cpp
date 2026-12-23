@@ -98,9 +98,13 @@ int main() {
     check("WindFree on", near(r.indoor(0x01, 2000).wind_free, 1) && near(r.indoor(0x01, 2000).fan_rpm, 950));
     // Message 20 as logged: no demand (0x10), then demand (0x1C)
     r.feed(frame(0x01, 0x20, {0x47, 0x51, 0x53, 0xFD, 0x82, 0x10, 0x00, 0x55}), 3000);
-    check("no demand", near(r.indoor(0x01, 3000).demand, 0));
+    check("no demand, filter alarm", near(r.indoor(0x01, 3000).demand, 0) && near(r.indoor(0x01, 3000).filter_alarm, 1));
     r.feed(frame(0x01, 0x20, {0x47, 0x50, 0x51, 0xFD, 0x82, 0x1C, 0x00, 0x54}), 4000);
     check("demand", near(r.indoor(0x01, 4000).demand, 1));
+    // After "filter reset" on the remote
+    r.feed(frame(0x01, 0x20, {0x4A, 0x50, 0x51, 0xD0, 0x81, 0x00, 0x00, 0x54}), 4000);
+    check("filter alarm reset", near(r.indoor(0x01, 4000).filter_alarm, 0) && near(r.indoor(0x01, 4000).demand, 0));
+    r.feed(frame(0x01, 0x20, {0x47, 0x50, 0x51, 0xFD, 0x82, 0x1C, 0x00, 0x54}), 4000);
     check("groups expire separately",
           std::isnan(r.indoor(0x01, 123000).fan_rpm) && near(r.indoor(0x01, 123000).demand, 1));
     r.feed(frame(0x01, 0x24, {0, 0, 0, 0, 0, 0x2B, 0, 0}), 4000);

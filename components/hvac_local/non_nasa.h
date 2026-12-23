@@ -2,7 +2,7 @@
 //
 // The samsung_ac component decodes only part of the non-NASA messages, and publishes less than it
 // decodes. This picks the rest out of the bytes received on the bus:
-//   20 (indoor unit)  whether the unit asks the outdoor unit for heating or cooling
+//   20 (indoor unit)  whether the unit asks the outdoor unit for heating or cooling, filter alarm
 //   23 (indoor unit)  fan speed, WindFree active
 //   24 (indoor unit)  probably the relative humidity (not confirmed)
 //   2F (indoor unit)  room and pipe temperatures in 0.1 °C; message 20 has the same values in
@@ -34,6 +34,7 @@ struct NonNasaIndoor {
   float fan_rpm = NAN;
   float wind_free = NAN;  // 0 or 1
   float demand = NAN;     // 1 while the unit asks for heating or cooling, else 0
+  float filter_alarm = NAN;  // 0 or 1
   float humidity = NAN;   // %, probably: see docs/non-nasa-protocol.md
 };
 
@@ -89,7 +90,10 @@ class NonNasaReader {
       u.fan_rpm = r.values.fan_rpm;
       u.wind_free = r.values.wind_free;
     }
-    if (fresh(r.demand_ms, now_ms)) u.demand = r.values.demand;
+    if (fresh(r.demand_ms, now_ms)) {
+      u.demand = r.values.demand;
+      u.filter_alarm = r.values.filter_alarm;
+    }
     if (fresh(r.humidity_ms, now_ms)) u.humidity = r.values.humidity;
     return u;
   }
@@ -129,6 +133,7 @@ class NonNasaReader {
       Received &r = indoor_[src];
       if (cmd == 0x20) {
         r.values.demand = (buffer_[9] & 0x0C) ? 1.0f : 0.0f;
+        r.values.filter_alarm = (buffer_[9] & 0x10) ? 1.0f : 0.0f;
         r.demand_ms = stamp(now_ms);
       } else if (cmd == 0x23) {
         r.values.wind_free = (buffer_[4] & 0x10) ? 1.0f : 0.0f;

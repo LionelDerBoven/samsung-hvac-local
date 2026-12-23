@@ -146,6 +146,17 @@ binary_sensor:
       float v = hvac_local::non_nasa().indoor(0x${address}, millis()).demand;
       if (std::isfinite(v)) return v > 0;
       return {};
+  # The unit asks for a filter cleaning (message 20). Reset it with the remote.
+  - platform: template
+    name: "Filter alarm"
+    device_id: ${unit_id}
+    device_class: problem
+    icon: mdi:air-filter
+    entity_category: diagnostic
+    lambda: |-
+      float v = hvac_local::non_nasa().indoor(0x${address}, millis()).filter_alarm;
+      if (std::isfinite(v)) return v > 0;
+      return {};
   # WindFree as set with the remote (message 23). Read only: no command for it is known.
   - platform: template
     name: "WindFree"
