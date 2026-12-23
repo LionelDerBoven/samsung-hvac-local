@@ -2,10 +2,14 @@
 #
 # Control page + maintenance/troubleshooting page with a live log. Works fully offline:
 # the page script is compiled into the firmware and served as /0.js.
-# Set the substitutions web_username / web_password (e.g. from your secrets.yaml).
+# Login: user "admin" (substitution web_username to change it), password from the secret
+# web_password in your secrets.yaml.
 #
 # The page script ships with the hvac_local component (components/hvac_local/web/app.js),
 # so this works from the remote packages too.
+
+defaults:
+  web_username: admin
 
 hvac_local:
   web_ui: true
@@ -19,7 +23,7 @@ web_server:
   auth:
     type: digest
     username: ${web_username}
-    password: ${web_password}
+    password: !secret web_password
 
 logger:
   logs:

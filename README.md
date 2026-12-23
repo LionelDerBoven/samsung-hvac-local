@@ -19,31 +19,36 @@ encrypted ESPHome API. The Samsung app (SmartThings) keeps working next to it.
 ## Usage
 
 1. **Hardware**: an ESP32 with an RS485 transceiver, e.g. M5Stack ATOM Lite + ATOMIC RS485 Base.
-   - Connect **F1 → A** and **F2 → B** on the indoor unit's terminal block.
+   - Connect **F1 → A** and **F2 → B** on the indoor unit's terminal block. Keep that order: some
+     users report a bus error (C1.01) on the indoor unit with F1/F2 reversed.
    - Power, one of:
      - **USB-C** on the ATOM (5 V), from any USB power supply. The simplest option; no soldering.
      - **6/12–24 V DC** on the RS485 base, e.g. tapped from the indoor unit, so no separate adapter is needed.
+       The 12 V pins differ between models: measure them with a multimeter before connecting.
    - Use one power source at a time, not both.
    - ⚠️ The terminal block also carries mains voltage (L/N). Switch off the breaker before working on it.
 2. **Firmware**: copy [`esphome/example.yaml`](esphome/example.yaml) and
    [`esphome/secrets.yaml.example`](esphome/secrets.yaml.example). Set the unit addresses and names,
    then flash it with ESPHome (USB the first time, over the air after that).
 3. **Find the addresses**: indoor units are usually `20.00.00`, `20.00.01`, … and the outdoor unit
-   is `10.00.00`. The bridge logs list every address it discovers.
+   is `10.00.00`. With `log_level: "DEBUG"` the bridge logs list every address it discovers ("Discovered devices").
+   Short addresses (indoor `00`, `01`, …, outdoor `c8`) mean an older, non-NASA system: use the
+   `-non-nasa` unit packages, also on a system from 2019 (seen on a multi-split with an AJ080RCJ4EG).
 4. **Connect**: add the bridge in Home Assistant (ESPHome integration) or in Homey (Samsung HVAC Local app).
 
 | Your setup | Packages |
 |------------|----------|
 | Single split | bridge + board + 1× `units/indoor.yaml` + `units/outdoor.yaml` |
 | Multi-split | bridge + board + 1× `units/indoor.yaml` **per indoor unit** + `units/outdoor.yaml` |
+| Older, non-NASA system (logs list `00`, `01`, … and `c8`) | the same, with `units/indoor-non-nasa.yaml` and `units/outdoor-non-nasa.yaml` |
 | Model without a feature (e.g. no WindFree) | set `cap_windfree: "false"` (see the `cap_*` substitutions) |
 | Half-degree target temperature | set `target_step: "0.5"` (the AC accepts it; the Samsung app and remote show whole degrees) |
 
 ## Limits
 
-- **NASA protocol only** (Samsung units from roughly 2017 onwards). Older non-NASA units are
-  supported by the underlying component, but this project does not test or package them yet.
-  Open an issue if you need it.
+- **Older, non-NASA units** (see above) report less: no presets, climate action, filter counters, display light
+  or auto clean, and energy is counted by the bridge. This support is new and has had little testing on
+  real units.
 - **Deep standby**: some time after the AC is switched off, it stops talking on the bus. The
   bridge then shows no fresh data (`Bus active` off, status LED orange) until the AC wakes up.
 - **Energy** is measured by the outdoor unit, so it does not include the indoor unit's fan.

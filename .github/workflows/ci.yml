@@ -26,7 +26,6 @@ jobs:
         run: |
           sed 's/^  # web: !include/  web: !include/' samsung-hvac-local/esphome/example.yaml > ci.yaml
           cat > secrets.yaml <<SECRETS
-          web_username: ci
           web_password: ci
           api_encryption_key: "$(openssl rand -base64 32)"
           ota_password: ci
@@ -56,6 +55,7 @@ jobs:
           restore-keys: esphome-2026.12.2-
       - run: pip install esphome==2026.12.2
       - run: esphome compile esphome/test/multi-split.yaml
+      - run: esphome compile esphome/test/non-nasa.yaml
 
   bridge-unit-tests:
     name: Bridge C++ unit tests

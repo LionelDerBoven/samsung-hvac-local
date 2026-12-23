@@ -1,0 +1,115 @@
+# Samsung HVAC Local: the outdoor unit of an older, non-NASA system (contract v1)
+#
+# Use this instead of units/outdoor.yaml together with units/indoor-non-nasa.yaml.
+#
+# Include once, with vars:
+#   address:   address of the outdoor unit, "c8"
+#   unit_id:   short id, e.g. outdoor
+#   unit_name: display name of the sub-device, e.g. "Outdoor unit"
+#
+# Energy is counted by the bridge from the reported power (there is no counter in the AC), so it
+# restarts from zero when the bridge restarts. Home Assistant handles that.
+
+esphome:
+  devices:
+    - id: ${unit_id}
+      name: "${unit_name}"
+      relation: via # a separate unit reached through the bridge (required since ESPHome 2026.12)
+
+samsung_ac:
+  devices:
+    - address: "${address}"
+      outdoor_temperature:
+        name: "Outdoor temperature"
+        device_id: ${unit_id}
+        on_value:
+          - lambda: id(bus_seen) = true; id(last_bus_ms) = millis();
+      outdoor_instantaneous_power:
+        name: "Power"
+        device_id: ${unit_id}
+        on_value:
+          - lambda: id(hvac_outdoor_power_w) = x;
+      outdoor_cumulative_energy:
+        name: "Energy"
+        device_id: ${unit_id}
+      error_code:
+        name: "Error code"
+        device_id: ${unit_id}
+        on_value:
+          - lambda: id(hvac_error_active) = x > 0;
+      outdoor_current:
+        name: "Current"
+        device_id: ${unit_id}
+        entity_category: diagnostic
+        disabled_by_default: true
+      outdoor_voltage:
+        name: "Voltage"
+        device_id: ${unit_id}
+        entity_category: diagnostic
+        disabled_by_default: true
+      custom_sensor:
+        # The component maps fields of the non-NASA F0 message to 0xF004 - 0xF008
+        - name: "Compressor frequency"
+          device_id: ${unit_id}
+          message: 0xF007
+          unit_of_measurement: Hz
+          device_class: frequency
+          state_class: measurement
+          accuracy_decimals: 0
+          icon: mdi:sine-wave
+          entity_category: diagnostic
+          disabled_by_default: true
+        - name: "Compressor target frequency"
+          device_id: ${unit_id}
+          message: 0xF006
+          unit_of_measurement: Hz
+          device_class: frequency
+          state_class: measurement
+          accuracy_decimals: 0
+          icon: mdi:sine-wave
+          entity_category: diagnostic
+          disabled_by_default: true
+        # Defrost control active: counted below
+        - id: ${unit_id}_defrost_control
+          internal: true
+          message: 0xF004
+          on_value:
+            - lambda: |-
+                bool deice = x > 0;
+                if (deice && !id(${unit_id}_in_defrost)) {
+                  id(${unit_id}_defrost_cycles) += 1;
+                  id(${unit_id}_defrost_cycles_sensor).publish_state(id(${unit_id}_defrost_cycles));
+                }
+                id(${unit_id}_in_defrost) = deice;
+
+globals:
+  - id: ${unit_id}_defrost_cycles
+    type: uint32_t
+    restore_value: true
+    initial_value: "0"
+  - id: ${unit_id}_in_defrost
+    type: bool
+    initial_value: "false"
+
+sensor:
+  # Defrost cycles seen by this bridge (kept across restarts). Many cycles per day in mild,
+  # humid weather are normal; a sudden rise can point at a dirty coil or low refrigerant.
+  - platform: template
+    name: "Defrost cycles"
+    id: ${unit_id}_defrost_cycles_sensor
+    device_id: ${unit_id}
+    icon: mdi:snowflake-melt
+    state_class: total_increasing
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    disabled_by_default: true
+    update_interval: 60s
+    lambda: return id(${unit_id}_defrost_cycles);
+
+binary_sensor:
+  # On while the AC reports an error code (see "Error code"), for alerts in Home Assistant
+  - platform: template
+    name: "Error"
+    device_id: ${unit_id}
+    device_class: problem
+    lambda: return id(hvac_error_active);
