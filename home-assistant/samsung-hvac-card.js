@@ -1,11 +1,13 @@
 /*
- * Samsung HVAC Local: live refrigerant circuit of a non-NASA multi-split, as a Home Assistant card.
+ * Samsung HVAC Local: live refrigerant circuit of an air conditioner, as a Home Assistant card.
+ * One outdoor unit with one (single split) to four (multi-split) indoor units.
  *
- * type: custom:samsung-multisplit-card
- * outdoor: Outdoor unit          # device name of units/outdoor-non-nasa.yaml
- * rooms: [Living, Bedroom]       # device names of units/indoor-non-nasa.yaml, ports A to D in order
+ * type: custom:samsung-hvac-card
+ * outdoor: Outdoor unit          # device name of the outdoor unit
+ * rooms: [Living, Bedroom]       # device names of the indoor units, ports A to D in order
  *
- * See README.md in this directory for all options. No dependencies, no build step.
+ * Only what the system reports is drawn. See README.md in this directory for all options.
+ * No dependencies, no build step.
  */
 
 const TEXT = {
@@ -17,8 +19,8 @@ const TEXT = {
     target: "target", gas: "GAS", liq: "LIQUID", set: "set", pipeIn: "Pipe in", pipeOut: "Pipe out", request: "Request", power: "Power ≈",
     kPower: "POWER", kEnergy: "ENERGY", kCurrent: "CURRENT", kVoltage: "VOLTAGE", kRequest: "REQUEST", kDefrosts: "DEFROSTS",
     off: "Off", heats: "Heating", cools: "Cooling", idle: "Idle", waits: "Waiting", fan: "Fan", dries: "Drying",
-    quiet: "Quiet", filter: "Clean the filter", missing: "Not found",
-    hint: "Not shown because the entity is disabled or missing on the outdoor unit: ",
+    quiet: "Quiet", filter: "Clean the filter", missing: "Not found", kVoltageDc: "DC VOLTAGE", fast: "Fast",
+    hint: "No value, because these entities of the outdoor unit are disabled: ",
   },
   pl: {
     outdoor: "JEDNOSTKA ZEWNĘTRZNA", heating: "Grzanie", cooling: "Chłodzenie", defrost: "Odszranianie", standby: "Sprężarka stoi",
@@ -28,22 +30,22 @@ const TEXT = {
     target: "zadane", gas: "GAZ", liq: "CIECZ", set: "zadana", pipeIn: "Rura wej.", pipeOut: "Rura wyj.", request: "Żądanie", power: "Pobór ≈",
     kPower: "MOC", kEnergy: "ENERGIA", kCurrent: "PRĄD", kVoltage: "NAPIĘCIE", kRequest: "ŻĄDANIE", kDefrosts: "ODSZRANIANIA",
     off: "Wyłączona", heats: "Grzeje", cools: "Chłodzi", idle: "Czuwa", waits: "Czeka", fan: "Wentyluje", dries: "Osusza",
-    quiet: "Cichy", filter: "Wyczyść filtr", missing: "Nie znaleziono",
-    hint: "Nie widać, bo encja jest wyłączona albo jej brakuje w jednostce zewnętrznej: ",
+    quiet: "Cichy", filter: "Wyczyść filtr", missing: "Nie znaleziono", kVoltageDc: "NAPIĘCIE DC", fast: "Turbo",
+    hint: "Brak wartości, bo te encje jednostki zewnętrznej są wyłączone: ",
   },
 };
 
-// Entity names as the bridge packages define them
+// Entity names as the bridge packages define them; a list where NASA and non-NASA units differ
 const OUTDOOR = {
   power: "Power", energy: "Energy", air: "Outdoor temperature", errorCode: "Error code", error: "Error",
   frequency: "Compressor frequency", targetFrequency: "Compressor target frequency", current: "Current", voltage: "Voltage",
-  request: "Total capacity request", fan: "Fan speed", discharge: "Discharge temperature", coil: "Condenser temperature",
+  request: "Total capacity request", fan: "Fan speed", discharge: "Discharge temperature", coil: ["Condenser temperature", "Condenser out temperature"],
   sump: "Compressor sump temperature", valve4: "Four-way valve", defrosts: "Defrost cycles",
 };
 const INDOOR = {
   climate: "Climate", temperature: "Room temperature", pipeIn: "EVA in temperature", pipeOut: "EVA out temperature",
   fan: "Fan speed", request: "Capacity request", demand: "Demand", filter: "Filter alarm", windFree: "WindFree", quiet: "Quiet",
-  power: "Estimated power",
+  power: "Estimated power", defrosting: "Defrosting",
 };
 const PORTS = ["A", "B", "C", "D"];
 const ROOM_H = 166;
@@ -66,12 +68,15 @@ const fan = (key, x, y, r) => {
     [0, 120, 240].map((a) => `<path d="${blade}" transform="rotate(${a})"/>`).join("") + `<circle class="hub" r="${r * 0.14}"/></g></g>`;
 };
 
-function drawing(tall, rooms, t) {
+// has(key): the system has this entity, enabled or not. What it does not have is left out.
+function drawing(tall, rooms, t, has) {
   const g = tall
     ? { w: 640, liquidX: 60, gasX: 30, eevX: 94, tagX: 124, roomX: 245, row0: 840, step: 178, outW: 620, outH: 700 }
     : { w: 1315, liquidX: 535, gasX: 610, eevX: 690, tagX: 778, roomX: 920, row0: 70, step: 182, outW: 740, outH: 712 };
+  // Fewer rooms than ports: centred beside the outdoor unit
+  if (!tall) g.row0 += (712 - rooms * g.step + (g.step - ROOM_H)) / 2;
   const rowsEnd = g.row0 + rooms * g.step - (g.step - ROOM_H);
-  const bottom = tall ? rowsEnd : Math.max(782, rowsEnd);
+  const bottom = tall ? rowsEnd : 782;
   const height = tall ? bottom + 10 : bottom + 90;
   const y = (i, dy) => g.row0 + i * g.step + dy;
   const last = rooms - 1;
@@ -98,17 +103,18 @@ function drawing(tall, rooms, t) {
   s += pipe("coil", "M330,300 V426");
 
   s += fan("outdoor", 115, 212, 62);
-  s += `<text class="value mid" data-more="fan" data-v="fan" x="115" y="300">–</text>`;
+  if (has("fan")) s += `<text class="value mid" data-more="fan" data-v="fan" x="115" y="300">–</text>`;
   s += `<rect class="coil" data-coil="outdoor" x="220" y="130" width="210" height="170" rx="6"/>`;
   for (let x = 236; x < 420; x += 14) s += `<line class="fin" x1="${x}" y1="140" x2="${x}" y2="290"/>`;
-  s += tag("air", t.air, 25, 316) + tag("coil", t.coil, 345, 316) + tag("discharge", t.discharge, 150, 388) + tag("sump", t.sump, 74, 704);
+  const tags = [["air", t.air, 25, 316], ["coil", t.coil, 345, 316], ["discharge", t.discharge, 150, 388], ["sump", t.sump, 74, 704]];
+  s += tags.filter(([key]) => has(key)).map((a) => tag(...a)).join("");
 
   s += `<g data-more="valve4"><circle class="node" cx="330" cy="450" r="25"/>` +
     `<path class="way heatWay" d="M306,450 Q330,450 330,474 M330,426 Q330,450 354,450"/>` +
     `<path class="way coolWay" d="M306,450 Q330,450 330,426 M330,474 Q330,450 354,450"/>` +
     `<text class="sub" x="364" y="432">${t.valve4}</text></g>`;
   s += `<g data-more="frequency"><rect class="node compressor" x="60" y="530" width="140" height="160" rx="26"/>` +
-    `<text class="big mid" data-v="frequency" x="130" y="606">–</text><text class="sub mid" x="130" y="632">${t.compressor}</text>` +
+    `${has("frequency") ? '<text class="big mid" data-v="frequency" x="130" y="606">–</text>' : ""}<text class="sub mid" x="130" y="632">${t.compressor}</text>` +
     `<text class="sub mid" data-v="targetFrequency" x="130" y="656"></text></g>`;
 
   for (let i = 0; i < rooms; i++) {
@@ -117,35 +123,39 @@ function drawing(tall, rooms, t) {
     // The valve splits the liquid line: header side and room side carry a different state
     s += pipe(`liquidRoom${i}`, `M${rx + 22},${ly} H${g.eevX}`) + pipe(`liquidHead${i}`, `M${g.eevX},${ly} H${g.liquidX}`);
     s += `<g data-more="valve${p}"><path class="node eev" data-eev="${i}" d="M${g.eevX - 13},${ly - 11} L${g.eevX + 13},${ly + 11} V${ly - 11} L${g.eevX - 13},${ly + 11} Z"/>` +
-      `<text class="sub mid" x="${g.eevX}" y="${ly - 32}">EEV</text><text class="value small mid" data-v="valve${p}" x="${g.eevX}" y="${ly - 16}">–</text></g>`;
-    s += tag(`gas${p}`, `${t.gas} ${p}`, g.tagX, gy - 23) + tag(`liquid${p}`, `${t.liq} ${p}`, g.tagX, ly - 23);
+      `<text class="sub mid" x="${g.eevX}" y="${ly - (has(`valve${p}`) ? 32 : 17)}">EEV</text>` +
+      (has(`valve${p}`) ? `<text class="value small mid" data-v="valve${p}" x="${g.eevX}" y="${ly - 16}">–</text>` : "") + `</g>`;
+    for (const [key, label, py] of [[`gas${p}`, t.gas, gy], [`liquid${p}`, t.liq, ly]])
+      s += has(key) ? tag(key, `${label} ${p}`, g.tagX, py - 23) : `<text class="sub mid" x="${g.tagX + 56}" y="${py - 14}">${label}</text>`;
 
     s += `<g data-room="${i}"><rect class="panel room" data-more="${r}climate" x="${rx}" y="${top}" width="385" height="${ROOM_H}" rx="10"/>` +
       `<rect class="coil" data-coil="${i}" x="${rx + 22}" y="${top + 36}" width="46" height="104" rx="5"/>` +
       `<path class="fin" d="M${rx + 22},${gy} h34 v15 h-22 v15 h22 v15 h-22 v15 h22 v15 h-34" fill="none"/>` +
-      `<text class="name" data-more="${r}climate" x="${rx + 84}" y="${top + 27}"><tspan class="port">${p} </tspan><tspan data-v="${r}name"></tspan></text>` +
+      `<text class="name" data-more="${r}climate" x="${rx + 84}" y="${top + 27}">${rooms > 1 ? `<tspan class="port">${p} </tspan>` : ""}<tspan data-v="${r}name"></tspan></text>` +
       `<text class="status" data-v="${r}status" x="${rx + 373}" y="${top + 27}"></text>` +
       `<text class="huge" data-more="${r}temperature" data-v="${r}temperature" x="${rx + 84}" y="${top + 82}">–</text>` +
       `<text class="sub" data-more="${r}climate" data-v="${r}set" x="${rx + 84}" y="${top + 106}"></text>` +
-      `<g data-more="${r}fan">${fan(i, rx + 212, top + 72, 21)}<text class="sub mid" data-v="${r}fan" x="${rx + 212}" y="${top + 116}">–</text></g>`;
-    ["pipeIn", "pipeOut", "request", "power"].forEach((k, n) => {
+      `<g data-more="${r}fan">${fan(i, rx + 212, top + 72, 21)}${has(r + "fan") ? `<text class="sub mid" data-v="${r}fan" x="${rx + 212}" y="${top + 116}">–</text>` : ""}</g>`;
+    ["pipeIn", "pipeOut", "request", "power"].filter((k) => has(r + k)).forEach((k, n) => {
       const ty = top + 58 + n * 23;
       s += `<g data-more="${r}${k}"><text class="sub" x="${rx + 250}" y="${ty}">${t[k]}</text><text class="value small" data-v="${r}${k}" x="${rx + 373}" y="${ty}">–</text></g>`;
     });
     s += `<text class="flags" data-v="${r}flags" x="${rx + 84}" y="${top + 151}"></text></g>`;
   }
 
-  // Junctions of the branches with the two main lines
+  // Junctions of the branches with the two main lines; with one room just a rounded corner
+  const dot = rooms > 1 ? 7 : 3.5;
   for (let i = 0; i < rooms; i++) {
-    s += `<circle class="dot" data-dot="gasMain" cx="${g.gasX}" cy="${y(i, GAS_Y)}" r="7"/>` +
-      `<circle class="dot" data-dot="liquidMain" cx="${g.liquidX}" cy="${y(i, LIQUID_Y)}" r="7"/>`;
+    s += `<circle class="dot" data-dot="gasMain" cx="${g.gasX}" cy="${y(i, GAS_Y)}" r="${dot}"/>` +
+      `<circle class="dot" data-dot="liquidMain" cx="${g.liquidX}" cy="${y(i, LIQUID_Y)}" r="${dot}"/>`;
   }
 
-  const kpis = [["power", t.kPower], ["energy", t.kEnergy], ["request", t.kRequest], ["current", t.kCurrent], ["voltage", t.kVoltage], ["defrosts", t.kDefrosts]];
+  const kpis = [["power", t.kPower], ["energy", t.kEnergy], ["request", t.kRequest], ["current", t.kCurrent], ["voltage", has("valve4") ? t.kVoltageDc : t.kVoltage], ["defrosts", t.kDefrosts]].filter(([key]) => has(key));
+  const kw = 1305 / kpis.length;
   kpis.forEach(([key, label], i) => {
-    const x = tall ? 490 : 10 + i * 217.5;
+    const x = tall ? 490 : 10 + i * kw;
     const ky = tall ? 134 + i * 104 : bottom + 14;
-    const w = tall ? 130 : 207.5;
+    const w = tall ? 130 : kw - 10;
     s += `<g class="kpi" data-more="${key}"><rect x="${x}" y="${ky}" width="${w}" height="${tall ? 88 : 66}" rx="8"/>` +
       `<text class="label" x="${x + 12}" y="${ky + 24}">${label}</text><text class="kvalue" data-v="${key}" x="${x + 12}" y="${ky + (tall ? 62 : 52)}">–</text></g>`;
   });
@@ -171,6 +181,7 @@ text { fill: #dfe7ee; font-size: 15px; }
 .kvalue { font-size: 23px; font-weight: 600; } .name { font-size: 17px; font-weight: 600; } .port { fill: #8fa0ae; }
 .status { font-size: 15px; text-anchor: end; fill: #a3b1bd; } .status.heat { fill: #ff9b73; } .status.cool { fill: #7dbcff; }
 .flags { font-size: 14.5px; fill: #f2c14e; }
+.tag.none { display: none; }
 .tag rect, .kpi rect { fill: #0c1116; stroke: #33424e; }
 .ring { fill: #0f151a; stroke: #3b4a56; stroke-width: 2; } .fan path { fill: #7f93a3; } .hub { fill: #c5d0d9; }
 .fan.spin { animation: spin var(--turn, 2s) linear infinite; }
@@ -194,12 +205,12 @@ text { fill: #dfe7ee; font-size: 15px; }
 @media (prefers-reduced-motion: reduce) { .flow, .fan.spin { animation: none !important; } }
 `;
 
-class SamsungMultisplitCard extends HTMLElement {
+class SamsungHvacCard extends HTMLElement {
   static getStubConfig(hass) {
     const names = (entity) =>
       Object.values(hass.entities || {}).filter((e) => e.name === entity && hass.devices[e.device_id])
         .map((e) => hass.devices[e.device_id].name_by_user || hass.devices[e.device_id].name);
-    return { outdoor: names("Expansion valve A")[0] || "Outdoor unit", rooms: names(INDOOR.pipeIn).slice(0, 4) };
+    return { outdoor: names(OUTDOOR.air)[0] || "Outdoor unit", rooms: names(INDOOR.pipeIn).slice(0, 4) };
   }
 
   setConfig(config) {
@@ -229,31 +240,31 @@ class SamsungMultisplitCard extends HTMLElement {
   getCardSize() { return 12; }
   getGridOptions() { return { columns: "full", min_columns: 6 }; }
 
-  // Several devices can share a name (the same air conditioner through SmartThings, for instance):
-  // take the one that has the bridge's own entity.
-  _find(deviceName, names, marker) {
-    const { entities = {}, devices = {}, states } = this._hass;
+  // Entity ids by key of the device with this name. Several devices can share a name (the same air
+  // conditioner through SmartThings, for instance): the one with the most matching entities wins.
+  _find(deviceName, names, all) {
+    const { devices = {}, states } = this._hass;
     const wanted = slug(deviceName);
-    const all = Object.values(entities);
     const nameOf = (e, d) => {
       const friendly = states[e.entity_id]?.attributes.friendly_name || "";
       const own = [d.name_by_user, d.name].find((n) => n && friendly.startsWith(n + " "));
-      return [e.name, own && friendly.slice(own.length + 1)].filter(Boolean).map(slug);
+      return [e.name, e.original_name, own && friendly.slice(own.length + 1)].filter(Boolean).map(slug);
     };
+    let best = {};
     for (const d of Object.values(devices)) {
       if (d.id !== deviceName && ![d.name_by_user, d.name].some((n) => n && slug(n) === wanted)) continue;
       const found = {};
       for (const e of all) {
         if (e.device_id !== d.id) continue;
         const have = nameOf(e, d);
-        const domain = e.entity_id.split(".")[0];
-        for (const [key, name] of Object.entries(names)) {
-          if ((have.includes(slug(name)) || e.entity_id.endsWith(`.${wanted}_${slug(name)}`)) && (key !== "climate" || domain === "climate")) found[key] ??= e.entity_id;
+        for (const [key, value] of Object.entries(names)) {
+          const match = [value].flat().map(slug).some((n) => have.includes(n) || e.entity_id.endsWith(`.${wanted}_${n}`));
+          if (match && (key === "climate") === e.entity_id.startsWith("climate.")) found[key] ??= e.entity_id;
         }
       }
-      if (found[marker]) return found;
+      if (Object.keys(found).length > Object.keys(best).length) best = found;
     }
-    return {};
+    return best;
   }
 
   _resolve() {
@@ -264,13 +275,36 @@ class SamsungMultisplitCard extends HTMLElement {
       out[`gas${p}`] = `Port ${p} gas pipe temperature`;
       out[`liquid${p}`] = `Port ${p} liquid pipe temperature`;
     });
-    const ids = { ...this._find(this._config.outdoor, out, "valveA"), ...this._config.entities };
-    this._missing = Object.keys(out).filter((k) => !ids[k]).map((k) => out[k]);
+    const enabled = Object.values(this._hass.entities || {});
+    const collect = (all) => {
+      const ids = { ...this._find(this._config.outdoor, out, all) };
+      this._config.rooms.forEach((room, i) => {
+        for (const [k, id] of Object.entries(this._find(room.device, INDOOR, all))) ids[`r${i}.${k}`] = id;
+      });
+      return ids;
+    };
+    this._ids = { ...collect(enabled), ...this._config.entities };
     this._config.rooms.forEach((room, i) => {
-      const found = { ...this._find(room.device, INDOOR, "pipeIn"), ...room.entities };
-      for (const [k, id] of Object.entries(found)) ids[`r${i}.${k}`] = id;
+      for (const [k, id] of Object.entries(room.entities || {})) this._ids[`r${i}.${k}`] = id;
     });
-    this._ids = ids;
+    const off = collect(this._disabled || []);
+    this._known = new Set([...Object.keys(this._ids), ...Object.keys(off)]);
+    this._hint = Object.keys(off).filter((k) => out[k] && !this._ids[k]).map((k) => [out[k]].flat()[0]);
+    if (this._registry !== this._hass.entities) this._loadDisabled();
+  }
+
+  // hass.entities leaves disabled entities out. Ask for them, to tell "disabled" from "this unit
+  // does not have it".
+  async _loadDisabled() {
+    this._registry = this._hass.entities;
+    try {
+      this._disabled = (await this._hass.callWS({ type: "config/entity_registry/list" })).filter((e) => e.disabled_by);
+    } catch (err) {
+      return; // no hint then
+    }
+    if (!this._disabled.length) return;
+    this._ids = undefined;
+    this._refresh();
   }
 
   _refresh() {
@@ -290,7 +324,7 @@ class SamsungMultisplitCard extends HTMLElement {
     this._t = TEXT[(this._config.language || this._hass.language || "en").slice(0, 2)] || TEXT.en;
     if (!this.shadowRoot) this.attachShadow({ mode: "open" });
     this.shadowRoot.innerHTML = `<style>${CSS}</style><ha-card><header><b></b><span class="chip" id="mode"></span><span class="chip" id="error"></span></header>` +
-      drawing(this._tall, this._config.rooms.length, this._t) + `<footer></footer></ha-card>`;
+      drawing(this._tall, this._config.rooms.length, this._t, (key) => this._known.has(key)) + `<footer></footer></ha-card>`;
     this._v = {};
     this.shadowRoot.querySelectorAll("[data-v]").forEach((el) => (this._v[el.dataset.v] = el));
     this.shadowRoot.querySelector("header b").textContent = this._config.title || this._config.outdoor;
@@ -314,6 +348,8 @@ class SamsungMultisplitCard extends HTMLElement {
   _text(key, value) { if (this._v[key] && this._v[key].textContent !== value) this._v[key].textContent = value; }
   _show(key) {
     const s = this._state(key);
+    // An entity without a value while the bridge is online: the unit has no such sensor
+    this._v[key]?.closest(".tag")?.classList.toggle("none", s?.state === "unknown");
     this._text(key, usable(s) ? this._hass.formatEntityState(s) : "–");
   }
 
@@ -327,12 +363,13 @@ class SamsungMultisplitCard extends HTMLElement {
     const freq = num(this._state("frequency"));
     const watts = num(this._state("power"));
     const running = Number.isFinite(freq) ? freq > 0 : watts > 60; // Power lags by up to a minute
-    const wantsCool = modes.some((m) => m === "cool" || m === "dry");
+    const wantsCool = modes.some((m) => m === "cool" || m === "dry") || climates.some((c) => c?.attributes.hvac_action === "cooling");
     const wantsHeat = modes.includes("heat");
     const valve = this._on("valve4"); // energised while heating
-    const heating = valve ?? !wantsCool;
-    const defrost = running && valve === false && wantsHeat && !wantsCool;
-    const alive = ["power", "valve4", "air", "valveA"].some((k) => usable(this._state(k)));
+    // Non-NASA units do not report defrosting: it is the valve in the cooling position while heating
+    const defrost = running && (rooms.some((_, i) => this._on(`r${i}.defrosting`)) || (valve === false && wantsHeat && !wantsCool));
+    const heating = !defrost && (valve ?? !wantsCool);
+    const alive = ["power", "valve4", "air", "frequency"].some((k) => usable(this._state(k)));
 
     $("ha-card").className = (alive ? "" : "dead ") + (heating ? "heating" : "cooling");
     const mode = $("#mode");
@@ -370,14 +407,15 @@ class SamsungMultisplitCard extends HTMLElement {
     flow("liquidMain", heating ? "cold" : "warm", running);
 
     rooms.forEach((room, i) => {
-      const r = `r${i}.`, p = PORTS[i], climate = climates[i], found = Boolean(this._ids[r + "pipeIn"] || this._ids[r + "climate"]);
+      const r = `r${i}.`, p = PORTS[i], climate = climates[i], found = Boolean(this._ids[r + "climate"] || this._ids[r + "temperature"]);
       for (const k of ["temperature", "pipeIn", "pipeOut", "fan", "request", "power"]) this._show(r + k);
       for (const k of [`valve${p}`, `gas${p}`, `liquid${p}`]) this._show(k);
       const steps = num(this._state(`valve${p}`));
       const request = num(this._state(r + "request"));
       const demand = this._on(r + "demand");
       const on = modes[i] !== "off";
-      const active = on && (request > 0 || (demand ?? steps > 100));
+      // A room without any of these figures counts as working
+      const active = on && (request > 0 || (demand ?? (Number.isFinite(steps) ? steps > 100 : !Number.isFinite(request))));
       const open = running && !(steps === 0);
       flow(`gas${i}`, heating ? "hot" : "suction", open, !active);
       flow(`liquidRoom${i}`, heating ? "warm" : "cold", open, !active);
@@ -394,11 +432,13 @@ class SamsungMultisplitCard extends HTMLElement {
         : !active ? t.idle : !running ? t.waits : m === "dry" ? t.dries : heating ? t.heats : t.cools;
       this._text(r + "status", status);
       this._v[r + "status"].setAttribute("class", "status" + (active && running && !defrost ? (heating ? " heat" : " cool") : ""));
-      this._text(r + "flags", [this._on(r + "windFree") && "WindFree", this._on(r + "quiet") && t.quiet, this._on(r + "filter") && t.filter].filter(Boolean).join(" · "));
+      const preset = climate?.attributes.preset_mode;
+      this._text(r + "flags", [(this._on(r + "windFree") || preset === "WindFree") && "WindFree", (this._on(r + "quiet") || preset === "Quiet") && t.quiet,
+        preset === "Fast" && t.fast, this._on(r + "filter") && t.filter].filter(Boolean).join(" · "));
       $(`[data-room="${i}"]`).setAttribute("class", on ? "" : "off");
     });
 
-    $("footer").textContent = this._config.hints !== false && alive && this._missing.length ? t.hint + this._missing.join(", ") + "." : "";
+    $("footer").textContent = this._config.hints !== false && alive && this._hint.length ? t.hint + this._hint.join(", ") + "." : "";
   }
 
   _number(v, digits = 1) { return new Intl.NumberFormat(this._hass.language || "en", { maximumFractionDigits: digits }).format(v); }
@@ -414,7 +454,7 @@ class SamsungMultisplitCard extends HTMLElement {
   }
 }
 
-if (!customElements.get("samsung-multisplit-card")) customElements.define("samsung-multisplit-card", SamsungMultisplitCard);
+if (!customElements.get("samsung-hvac-card")) customElements.define("samsung-hvac-card", SamsungHvacCard);
 window.customCards = window.customCards || [];
-if (!window.customCards.some((c) => c.type === "samsung-multisplit-card"))
-  window.customCards.push({ type: "samsung-multisplit-card", name: "Samsung multi-split", description: "Live refrigerant circuit of a multi-split air conditioner" });
+if (!window.customCards.some((c) => c.type === "samsung-hvac-card"))
+  window.customCards.push({ type: "samsung-hvac-card", name: "Samsung HVAC Local", description: "Live refrigerant circuit of a single or multi-split air conditioner" });
