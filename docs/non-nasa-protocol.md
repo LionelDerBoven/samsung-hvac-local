@@ -268,12 +268,58 @@ Not found on the bus:
 - **Usage on a multi split.** There the remote's Usage option shows the hours a unit has run since
   it was switched on (0.4, then 0.5). Pressing it changed nothing on the bus, and no message counts
   that way. On a single split it shows kWh, and that number is on the bus (`c5`).
-- **A command for WindFree, quiet or sleep.** The state of WindFree is visible (`23`), a command to
-  set it is not known. The `a0` command of wired remotes (link above) has the same layout as `b0`
-  and carries sleep, quiet, filter reset and blade position bits; whether `b0` accepts them is untested.
+- **A command for WindFree, Quiet or Sleep.** The state is visible (`23`), a command to set it is
+  not known. What is known, and which guesses are left, is in the next section.
 
 Pressing any button on the infrared remote makes the unit take over the remote's whole state (set
 temperature, fan, mode), so a remote can undo changes made over the bus.
+
+### Looking for a command for WindFree, Quiet and Sleep
+
+- **Where `b0` comes from.** *Inferred:* the first version of the encoder in `samsung_ac` reads
+  like decompiled code of Samsung's service program (S-NET Pro), and comments in that file refer
+  to how that program behaves. It sets the set temperature, fan, mode, power and the lock of the
+  remote, writes `1f` to byte 4, `04` to byte 5 and `21` to byte 9, and leaves bytes 10 and 11
+  zero. The room temperature in byte 5 and the swing codes in byte 4 were added later.
+- **`b0` has the layout of `a0`**, the command of wired remotes on the F3/F4 bus, described in
+  the project linked at the top and in
+  [zegelin/samsung-hvac-mtqq](https://github.com/zegelin/samsung-hvac-mtqq): byte 4 swing in bits
+  4 to 0 and Sleep in bit `0x20`; byte 6 fan and set temperature; byte 7 mode in bits 2 to 0,
+  humidifier `0x10`, filter reset `0x20`, S-Plasma ion `0x40`; byte 8 power; byte 10 blade
+  position in bits 3 to 0 with bit `0x10` to apply it, and Quiet in bit `0x20`. Swing set from
+  Home Assistant works on the units here, so the indoor unit reads at least that field of `b0`
+  the way `a0` has it. Whether it reads the Sleep, Quiet and filter reset bits is untested.
+- **The numbers are those of the infrared remote** (`ir_Samsung.h` and `ir_Samsung.cpp` of
+  [IRremoteESP8266](https://github.com/crankyoldgit/IRremoteESP8266)): fan 0, 2, 4, 5 and 7; mode
+  0 to 4 in the command; swing 2, 3, 4 and 7, the low three bits of `1a`, `1b`, `1c` and `1f`.
+  The remote sends Fast as 3 in a field of three bits, and Fast is 3 in the low bits of `23`
+  byte 4. It sends WindFree as 5 in that field, with fan auto and swing off, but `23` shows
+  WindFree as bit `0x10`.
+- **WindFree was on only while cooling** in the three tests here (Quiet and Fast were set while
+  heating), and the fan field of `20` read 2 (low) for as long as it was on, whatever the fan was
+  before and after.
+- **Tried by others** (issue 384 of the upstream project, a unit of the AR09RXPX family, sent
+  with mode cooling, fan auto and swing off): `b0` with `10` instead of `21` in byte 9, and `b0`
+  with `10` in both bytes 10 and 11. As reported there, the unit answered both with `54` and
+  WindFree stayed off.
+
+What is left to try, each a normal `b0` with one change:
+
+| Change | Reason | What would show it |
+|---|---|---|
+| Byte 10 = `20` | Quiet in `a0`, and the bit that `23` shows for Quiet | `23` byte 4 = `20` |
+| Byte 4 = `3f` | Sleep in `a0` | Not known: Sleep was never set with the remote in a log |
+| Byte 10 = `10`, byte 11 zero | The bit that `23` and `24` show for WindFree; in issue 384 it went together with byte 11 | `23` byte 4 = `10` and `24` byte 10 = `10` |
+| Byte 10 = `05` | WindFree in the remote's field of three bits | The same |
+| One unused bit at a time: `40`, `80` in byte 4; `08`, `80` in byte 7; `02`, `04`, `08`, `40`, `80` on top of `21` in byte 9; `40`, `80` in byte 10; any but `10` in byte 11 | None | The same |
+
+A test that sends nothing new comes before these: set Quiet with the remote, then change the set
+temperature from the controller. If that normal `b0`, with zero in byte 10, clears Quiet, the
+unit takes these bits from `b0`.
+
+Other command codes are not on the list. The wired-remote family has commands that write the
+unit's EEPROM (`60` and `61`, as the second project above notes), so trying codes blindly can do
+damage.
 
 ## Open questions
 
