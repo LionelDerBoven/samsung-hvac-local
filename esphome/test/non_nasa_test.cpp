@@ -39,6 +39,8 @@ int main() {
     NonNasaReader r;
     check("nothing seen yet", std::isnan(r.outdoor().power_w) && std::isnan(r.indoor(0, 0).room));
     check("power: whole message", r.feed(f3, 0) && near(r.outdoor().power_w, 1844.4f));
+    check("current, voltage, capacity request", near(r.outdoor().current_a, 5.8f) && near(r.outdoor().voltage_v, 318) &&
+                                                    near(r.outdoor().capacity_request_kw, 6.4f));
   }
   {
     NonNasaReader r;

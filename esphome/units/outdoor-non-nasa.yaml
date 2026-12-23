@@ -40,16 +40,12 @@ samsung_ac:
         device_id: ${unit_id}
         on_value:
           - lambda: id(hvac_error_active) = x > 0;
-      outdoor_current:
-        name: "Current"
-        device_id: ${unit_id}
-        entity_category: diagnostic
-        disabled_by_default: true
+      outdoor_current: # message 8D, like the power
+        id: ${unit_id}_current_8d
+        internal: true
       outdoor_voltage:
-        name: "Voltage"
-        device_id: ${unit_id}
-        entity_category: diagnostic
-        disabled_by_default: true
+        id: ${unit_id}_voltage_8d
+        internal: true
       custom_sensor:
         # The component maps fields of the non-NASA F0 message to 0xF004 - 0xF008
         - name: "Compressor frequency"
@@ -61,8 +57,7 @@ samsung_ac:
           accuracy_decimals: 0
           icon: mdi:sine-wave
           entity_category: diagnostic
-          disabled_by_default: true
-        - name: "Compressor target frequency"
+          - name: "Compressor target frequency"
           device_id: ${unit_id}
           message: 0xF006
           unit_of_measurement: Hz
@@ -71,7 +66,13 @@ samsung_ac:
           accuracy_decimals: 0
           icon: mdi:sine-wave
           entity_category: diagnostic
-          disabled_by_default: true
+          - name: "Fan level"
+          device_id: ${unit_id}
+          message: 0xF008
+          state_class: measurement
+          accuracy_decimals: 0
+          icon: mdi:fan
+          entity_category: diagnostic
         # Defrost control active: counted below
         - id: ${unit_id}_defrost_control
           internal: true
@@ -143,10 +144,50 @@ sensor:
     state_class: total_increasing
     accuracy_decimals: 0
     entity_category: diagnostic
-    disabled_by_default: true
     update_interval: 60s
     lambda: return id(${unit_id}_defrost_cycles);
-  # Diagnostics from messages C0, C1 and F1
+  # Diagnostics from messages F3, C0, C1 and F1. Current and voltage are those of the inverter (DC).
+  - platform: template
+    name: "Current"
+    device_id: ${unit_id}
+    unit_of_measurement: A
+    device_class: current
+    accuracy_decimals: 1
+    state_class: measurement
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      float v = hvac_local::non_nasa().outdoor().current_a;
+      if (std::isfinite(v)) return v;
+      if (id(${unit_id}_current_8d).has_state()) return id(${unit_id}_current_8d).state;
+      return {};
+  - platform: template
+    name: "Voltage"
+    device_id: ${unit_id}
+    unit_of_measurement: V
+    device_class: voltage
+    accuracy_decimals: 0
+    state_class: measurement
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      float v = hvac_local::non_nasa().outdoor().voltage_v;
+      if (std::isfinite(v)) return v;
+      if (id(${unit_id}_voltage_8d).has_state()) return id(${unit_id}_voltage_8d).state;
+      return {};
+  - platform: template
+    name: "Total capacity request"
+    device_id: ${unit_id}
+    unit_of_measurement: kW
+    icon: mdi:gauge
+    accuracy_decimals: 1
+    state_class: measurement
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      float v = hvac_local::non_nasa().outdoor().capacity_request_kw;
+      if (std::isfinite(v)) return v;
+      return {};
   - platform: template
     name: "Discharge temperature"
     device_id: ${unit_id}
@@ -155,7 +196,6 @@ sensor:
     state_class: measurement
     accuracy_decimals: 0
     entity_category: diagnostic
-    disabled_by_default: true
     update_interval: 15s
     lambda: |-
       float v = hvac_local::non_nasa().outdoor().discharge;
@@ -169,7 +209,6 @@ sensor:
     state_class: measurement
     accuracy_decimals: 0
     entity_category: diagnostic
-    disabled_by_default: true
     update_interval: 15s
     lambda: |-
       float v = hvac_local::non_nasa().outdoor().condenser;
@@ -183,7 +222,6 @@ sensor:
     state_class: measurement
     accuracy_decimals: 0
     entity_category: diagnostic
-    disabled_by_default: true
     update_interval: 15s
     lambda: |-
       float v = hvac_local::non_nasa().outdoor().sump;
@@ -196,7 +234,6 @@ sensor:
     state_class: measurement
     accuracy_decimals: 0
     entity_category: diagnostic
-    disabled_by_default: true
     update_interval: 15s
     lambda: |-
       float v = hvac_local::non_nasa().outdoor().expansion_valve[0];
@@ -209,7 +246,6 @@ sensor:
     state_class: measurement
     accuracy_decimals: 0
     entity_category: diagnostic
-    disabled_by_default: true
     update_interval: 15s
     lambda: |-
       float v = hvac_local::non_nasa().outdoor().expansion_valve[1];
@@ -222,7 +258,6 @@ sensor:
     state_class: measurement
     accuracy_decimals: 0
     entity_category: diagnostic
-    disabled_by_default: true
     update_interval: 15s
     lambda: |-
       float v = hvac_local::non_nasa().outdoor().expansion_valve[2];
@@ -235,7 +270,6 @@ sensor:
     state_class: measurement
     accuracy_decimals: 0
     entity_category: diagnostic
-    disabled_by_default: true
     update_interval: 15s
     lambda: |-
       float v = hvac_local::non_nasa().outdoor().expansion_valve[3];
@@ -249,7 +283,6 @@ binary_sensor:
     device_id: ${unit_id}
     icon: mdi:valve
     entity_category: diagnostic
-    disabled_by_default: true
     lambda: |-
       float v = hvac_local::non_nasa().outdoor().four_way_valve;
       if (std::isfinite(v)) return v > 0;

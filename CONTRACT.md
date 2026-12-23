@@ -97,6 +97,8 @@ Behaviour of the unit itself, so clients can explain it:
 | sensor | `Condenser out temperature` (`condenser_out_temperature`) | °C | Outdoor heat exchanger outlet (NASA 0x8218, diagnostic) |
 | sensor | `Fan speed` (`fan_speed`) | rpm | Outdoor fan (NASA 0x823D, diagnostic) |
 | sensor | `Defrost cycles` (`defrost_cycles`) | | Defrost cycles seen by the bridge, cumulative (diagnostic) |
+| sensor | `Total capacity request` (`total_capacity_request`) | kW | Capacity requested by all indoor units together (non-NASA only, diagnostic) |
+| sensor | `Fan level` (`fan_level`) | | Outdoor fan level reported by the unit (non-NASA only, diagnostic) |
 | sensor | `Condenser temperature` (`condenser_temperature`) | °C | Middle of the outdoor heat exchanger (non-NASA only, diagnostic) |
 | sensor | `Compressor sump temperature` (`compressor_sump_temperature`) | °C | Non-NASA only, diagnostic |
 | sensor | `Expansion valve A` (`expansion_valve_a`), `Expansion valve B` (`expansion_valve_b`), `Expansion valve C` (`expansion_valve_c`), `Expansion valve D` (`expansion_valve_d`) | steps | Valve positions (non-NASA only, diagnostic) |

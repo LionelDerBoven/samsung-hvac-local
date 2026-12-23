@@ -7,7 +7,8 @@
 //   C0 (outdoor unit) four-way valve, discharge and condenser temperature
 //   C1 (outdoor unit) compressor sump temperature
 //   F1 (outdoor unit) positions of the four expansion valves
-//   F3 (outdoor unit) inverter current and voltage, for units that never send the power message 8D
+//   F3 (outdoor unit) inverter current and voltage, for units that never send the power message
+//                     8D, and the capacity requested by all indoor units
 // Seen on an AJ080RCJ4EG. Used by esphome/units/*-non-nasa.yaml; tested by
 // esphome/test/non_nasa_test.cpp.
 #pragma once
@@ -30,6 +31,9 @@ struct NonNasaIndoor {
 // Values of the outdoor unit, NAN = not received yet.
 struct NonNasaOutdoor {
   float power_w = NAN;  // inverter (compressor) power
+  float current_a = NAN;
+  float voltage_v = NAN;            // DC link of the inverter
+  float capacity_request_kw = NAN;  // of all indoor units together
   float discharge = NAN;
   float condenser = NAN;
   float sump = NAN;
@@ -111,7 +115,10 @@ class NonNasaReader {
         return false;
       case 0xF3:
         // Inverter current in 0.1 A and DC link voltage in 2 V steps
-        outdoor_.power_w = (buffer_[8] * 0.1f) * (buffer_[9] * 2.0f);
+        outdoor_.current_a = buffer_[8] / 10.0f;
+        outdoor_.voltage_v = buffer_[9] * 2.0f;
+        outdoor_.power_w = outdoor_.current_a * outdoor_.voltage_v;
+        outdoor_.capacity_request_kw = buffer_[5] / 10.0f;
         return true;
       default:
         return false;
