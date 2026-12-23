@@ -62,7 +62,7 @@ The outdoor unit sends each of these every 5 s, alternating between two indoor a
 | `f0` | Decoded by `samsung_ac`: 4 protection flags (bit `0x20` defrost), 5 to 7 order, target and current compressor frequency in Hz, 10 error code. *Inferred:* byte 8 = outdoor fan speed in 10 rpm (ramps 0 to 650 at a start; the component keeps only its two lowest bits). Byte 9 bit `0x40` = four-way valve: it changed within 2 s of the valve bit in `c0` all six times. |
 | `f1` | Four 16-bit expansion valve positions in steps, A to D. *Inferred:* valve A to D serve indoor address 00 to 03; 480 while initialising, 170 for a room that heats, 80 for an idle room. |
 | `f2` | Bytes 4-5: position of a fifth expansion valve (E) in steps: 480 at rest, 0 while the compressor runs. Board `cc` drives it (see below). The outdoor unit here has four ports. |
-| `f3` | 4 maximum frequency in Hz, 5 total capacity request in 0.1 kW, 8 inverter current in 0.1 A, 9 DC link voltage in 2 V. Current times this voltage is about 30 % above the power in `a5`, and current times 230 V matches it, so the current is probably the mains input current. A single split left byte 9 at 0 also while its compressor ran: for such a unit the reader takes current times 230 V as the power and publishes no voltage. The component's own power value is ten times too low. *Inferred:* the maximum frequency is a moving limit: 90 while stopped, 60 with one unit cooling, between 38 and 57 with one unit heating, and the compressor slowed down when it fell below the running frequency. Byte 6 = stage: 1 stopped, 2 starting (from about 20 s before the start and for at least the first minute), 4 running normally. Byte 10: high nibble counts 0 to 4, low nibble is a value for indoor unit 0 to 3 in turn: 10 while that unit is idle, 8 or 7 while it heats. Byte 7 moves slowly between 125 and 133, also while stopped. Unknown. |
+| `f3` | 4 maximum frequency in Hz, 5 total capacity request in 0.1 kW, 8 inverter current in 0.1 A, 9 DC link voltage in 2 V. Current times this voltage is about 30 % above the power in `a5`, and current times 230 V matches it, so the current is probably the mains input current. A single split left byte 9 at 0 also while its compressor ran: for such a unit the reader takes current times 230 V as the power and reads the voltage from `f4`. The component's own power value is ten times too low. *Inferred:* the maximum frequency is a moving limit: 90 while stopped, 60 with one unit cooling, between 38 and 57 with one unit heating, and the compressor slowed down when it fell below the running frequency. Byte 6 = stage: 1 stopped, 2 starting (from about 20 s before the start and for at least the first minute), 4 running normally. Byte 10: high nibble counts 0 to 4, low nibble is a value for indoor unit 0 to 3 in turn: 10 while that unit is idle, 8 or 7 while it heats. Byte 7 moves slowly between 125 and 133, also while stopped. Unknown. |
 | `f5` | *Inferred:* the outdoor unit reads out its parameter memory: byte 4 = address, one higher every 2.5 s (all 256 in eleven minutes), byte 5 and byte 11 = the content of two tables at that address. Static: 82 addresses were seen more than once, always with the same content. Values such as 60 and 90, the frequency limits seen in `f3`, are in there. |
 | `f8` | To the indoor units and to `f0`: five constant pages, byte 4 = page 1 to 5. Identification codes; page 5 holds the four bytes that board `cc` reports about itself in `19`. |
 | `c2`, `c5`, `ef` | Constant. |
@@ -86,6 +86,33 @@ The bridge publishes the pipe temperatures of `16` to `18`. All *inferred*:
 | `19` | `c8` | Byte 9 follows the current of `f3` in 0.1 A while it rises (31 to 67 matched it at ten points) and keeps its highest value when the current falls: probably the peak current since the start. 0 while stopped. Byte 4 is `40` in the messages that carry it and `41` in the others. |
 | `11`, `1b` | `c8` | Constant. |
 | `15`, `19`, `1b` | `cc` | Constant. `19` = `00 03 00 00 82 10 8a 15`, the identification that `f8` page 5 repeats. |
+
+## Single split
+
+Seen on a second system: one indoor unit AR12RXWXCWKNEU (address `00`) on its own outdoor unit
+(`c8`), three logs of 20 to 60 s on one day, stopped and heating at 47 to 59 Hz. The messages above
+apply, with these differences. All of it is inferred from those logs.
+
+- No board `cc`, so no port temperatures, and no `a5` in two logs that each covered the tenth
+  second of a minute: this unit does not report its own power.
+- `f3` byte 9 (voltage) stays 0; current, capacity request and maximum frequency are as above.
+  Byte 7 was 25 and 31 while stopped and 49 to 56 while running, one or two above the frequency.
+- `f1` holds one valve: bytes 4-5 its position (480 at rest, 160 to 174 while heating), byte 6 the
+  compressor frequency in Hz (the same number as `f0` byte 7), byte 8 `10` while running, byte 11 `80`.
+- `c1` repeats the valve position in bytes 4-5; byte 8 (sump temperature) is `ff`.
+
+Messages of the outdoor unit that the multi split never sent:
+
+| Cmd | Content |
+|---|---|
+| `8d` | To `00` and, every half second, to `f0`: the indoor unit's state back. Byte 4 = byte 8 of `20` (power and mode), byte 5 = fan (low three bits of `20` byte 7), byte 8 = low byte of the room temperature in 0.1 °C, bytes 9-10 = pipe out temperature in 0.1 °C (both follow `2f` within a second or two). `samsung_ac` reads this message as power figures, which it does not hold here. |
+| `f4` | Byte 6 = probably the DC link voltage in 2 V: 318 to 320 V while stopped, 304 to 316 V while running, the range `f3` showed on the multi split. Byte 4 `3d` while stopped and `40` while running, byte 7 moves between 0 and 5. Unknown. |
+| `82` | Two pages in turn, byte 4 = 1 or 2. Page 1 bytes 5 and 6 = compressor frequency in Hz (0 while stopped, 49, 53, 59 with `f0`). Page 2 zero. |
+| `a9` | Byte 8 = byte 6 of `c0` (four-way valve and compressor bits): `00` stopped, `84` heating. Byte 7 constant `8f`. |
+| `80` | `00 00 00 00 05` while stopped, `00 02 00 50 05` while heating. Byte 7 is not the set temperature (it read `50` at set 21 and at set 25). Unknown. |
+| `e6` | Two constant pages, `01 01 93 1a 17 11 06` and `02 03 72 3c 17 11 17`. The last three bytes read as dates (2017-11-06 and 2017-11-17), so possibly software versions. |
+| `c9` | Pages that repeat identification bytes of the indoor unit's `1c` and `28`. |
+| `88`, `8f` | All zero. |
 
 ## Controller to indoor unit
 

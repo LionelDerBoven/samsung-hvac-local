@@ -75,6 +75,8 @@ int main() {
     check("F3 without voltage is a power message", r.feed(frame(0xC8, 0xF3, {0x4C, 0x1E, 0x02, 0x31, 0x14, 0, 0, 0}), 0));
     check("F3 without voltage", near(r.outdoor().power_w, 460) && near(r.outdoor().current_a, 2.0f) &&
                                     std::isnan(r.outdoor().voltage_v));
+    r.feed(frame(0xC8, 0xF4, {0x40, 0, 0x9D, 0x03, 0, 0, 0, 0}), 0);
+    check("voltage from F4", near(r.outdoor().voltage_v, 314) && near(r.outdoor().power_w, 460));
   }
   {
     // Logged at 41 Hz: A5 says 1510 W while F3 has 6.6 A at 306 V (2020 W)
@@ -83,6 +85,8 @@ int main() {
     r.feed(later_f3, 0);
     check("F3 alone", near(r.outdoor().power_w, 2019.6f) && std::isnan(r.outdoor().measured_power_w));
     check("A5 is a power message", r.feed(frame(0xC8, 0xA5, {0xFF, 0xFF, 0xFF, 0xFF, 0x05, 0xE6, 0, 0}), 0));
+    r.feed(frame(0xC8, 0xF4, {0x40, 0, 0x50, 0, 0, 0, 0, 0}), 0);
+    check("F4 does not replace the voltage of F3", near(r.outdoor().voltage_v, 306));
     check("A5 wins", near(r.outdoor().power_w, 1510) && near(r.outdoor().measured_power_w, 1510));
     r.feed(later_f3, 0);
     check("A5 keeps winning", near(r.outdoor().power_w, 1510) && near(r.outdoor().inverter_power_w, 2019.6f));

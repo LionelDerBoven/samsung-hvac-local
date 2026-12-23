@@ -16,6 +16,7 @@
 //   F1 (outdoor unit) positions of the four expansion valves
 //   16 to 18 (second board of the outdoor unit) gas and liquid pipe temperature of each port
 //   F3 (outdoor unit) inverter current and voltage, for units that never send the power message
+//   F4 (outdoor unit) the voltage, on a unit that leaves it out of F3
 //                     8D, and the capacity requested by all indoor units
 // None of this is documented by Samsung: the layouts were worked out from logs of an AJ080RCJ4EG
 // with four AR09RXWXCWKNEU, see docs/non-nasa-protocol.md. Used by esphome/units/*-non-nasa.yaml; tested by
@@ -54,7 +55,7 @@ struct NonNasaOutdoor {
   float inverter_power_w = NAN;  // message F3: current x DC link voltage, about 30 % above A5 where both exist;
                                  // current x 230 V on a unit that sends no voltage
   float current_a = NAN;
-  float voltage_v = NAN;            // DC link of the inverter, NAN on a unit that sends 0
+  float voltage_v = NAN;            // DC link of the inverter: message F3, or F4 on a unit whose F3 has 0
   float capacity_request_kw = NAN;  // of all indoor units together
   float discharge = NAN;
   float condenser = NAN;
@@ -245,15 +246,20 @@ class NonNasaReader {
       case 0xF1:
         for (size_t i = 0; i < 4; i++) outdoor_.expansion_valve[i] = word(4 + 2 * i);
         return false;
+      case 0xF4:
+        // Only seen on a single split, which sends no voltage in F3: DC link voltage in 2 V steps
+        if (!f3_has_voltage_) outdoor_.voltage_v = buffer_[6] * 2.0f;
+        return false;
       case 0xF3:
         // Inverter current in 0.1 A and DC link voltage in 2 V steps. A unit that leaves the voltage at 0
         // (seen on a single split, also while its compressor runs) gets current x MAINS_VOLTAGE instead:
         // on the unit that sends both, that product matches the unit's own power figure within 10 %.
         outdoor_.current_a = buffer_[8] / 10.0f;
         if (buffer_[9] == 0) {
-          outdoor_.voltage_v = NAN;
+          f3_has_voltage_ = false;  // the voltage then comes from message F4
           outdoor_.inverter_power_w = outdoor_.current_a * MAINS_VOLTAGE;
         } else {
+          f3_has_voltage_ = true;
           outdoor_.voltage_v = buffer_[9] * 2.0f;
           outdoor_.inverter_power_w = outdoor_.current_a * outdoor_.voltage_v;
         }
@@ -268,6 +274,7 @@ class NonNasaReader {
   std::vector<uint8_t> buffer_;
   std::map<uint8_t, Received> indoor_;
   NonNasaOutdoor outdoor_;
+  bool f3_has_voltage_ = false;
 };
 
 inline NonNasaReader &non_nasa() {
