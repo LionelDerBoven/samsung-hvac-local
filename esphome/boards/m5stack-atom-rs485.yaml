@@ -1,7 +1,8 @@
 # Samsung HVAC Local: board package for M5Stack ATOM Lite + ATOMIC RS485 Base
 #
 # Power: the RS485 Base "DC" input takes 6/12-24 V (the ATOM is fed through the base).
-# Bus:   F1 -> A, F2 -> B (swap if no data; this does no harm).
+# Bus:   F1 -> A, F2 -> B. Only swap them if the bus stays silent with the AC running: some
+#        users report a bus error (C1.01) on the indoor unit with F1/F2 reversed.
 #
 # Status LED (SK6812, GPIO27):
 #   green = OK · blinking blue = no WiFi · orange = no bus data for 5 min (also normal in deep
