@@ -2,9 +2,14 @@
 
 What is known about the older Samsung F1/F2 protocol ("non-NASA"), beyond what the `samsung_ac`
 component decodes. Samsung does not document it. Everything marked *inferred* was worked out from
-bus logs of one system: an AJ080RCJ4EG outdoor unit (multi-split, 2019) with four AR09RXWXCWKNEU
-indoor units, heating and cooling, in December 2026. Treat it as a starting point and check it
-against your own logs. Corrections are welcome.
+bus logs of two systems made in 2019, heating and cooling, in December 2026:
+
+- a multi split: an AJ080RCJ4EG outdoor unit with four AR09RXWXCWKNEU indoor units,
+- a single split: an AR12RXWXCWKNEU indoor unit on an AR12RXWXCWKX outdoor unit. Most tables below
+  describe the multi split; [Single split](#single-split) says what differs.
+
+Treat it as a starting point and check it against your own logs. Corrections are welcome.
+[Open questions](#open-questions) lists what is still a guess and what is not understood at all.
 
 The bridge reads the inferred values in `components/hvac_local/non_nasa.h`.
 
@@ -27,8 +32,8 @@ remotes, at 2400 baud and with other commands, see
 [DannyDeGaspari/Samsung-HVAC-buscontrol](https://github.com/DannyDeGaspari/Samsung-HVAC-buscontrol).
 
 Addresses seen: `c8` outdoor unit, `00` to `03` indoor units, `d0` the controller address the
-bridge registers as, `cc` a second board of the outdoor unit (see below), `ad` and `f0` only as
-destinations of outdoor broadcasts.
+bridge registers as, `cc` a second board of the multi split's outdoor unit (see below), `ad` and
+`f0` only as destinations of outdoor broadcasts.
 
 To log whole frames, set `debug_log_messages_raw: true` under `samsung_ac:` with the `samsung_ac`
 log level at `DEBUG`. The decoded log (`debug_log_messages`) hides bytes the component does not use.
@@ -43,11 +48,12 @@ log level at `DEBUG`. The decoded log (`debug_log_messages`) hides bytes the com
 | `25` | 14 s | Byte 8 is `03` or `00`: `00` only on two units that were on without asking for heat during one start of the compressor, `03` on every unit in all later logs, also on units that were off. Unknown. |
 | `2d` | 14 s | All zero. |
 | `2f` | 14 s | *Inferred, checked against `20`:* 16-bit values in 0.1 °C: bytes 4-5 the unit's own working target (set temperature + 3 °C while heating: set 26 gives 29.0; 40.0 while Fast was on), 6-7 room temperature, 8-9 pipe in, 10-11 pipe out. |
-| `40` | 14 s | *Inferred:* the capacity the unit asks of the outdoor unit. Byte 9 = capacity of the unit in its present mode: `1b` (27) heating, `15` (21) cooling, `0d` (13) cooling with WindFree, on units rated 3.2 kW heating and 2.5 kW cooling, so about 0.12 kW per step. Byte 11 low three bits = level: 0 while the unit gets nothing (also while it asks but the compressor has not started), 7 from about 15 s after a start, 5 or 4 once the room is about 1 K past the working target, 0 near 2 K past it. The total in `f3` followed: 3.2 kW with one unit at 7 or 5, 6.4 kW with two at 7, 1.8 kW (9/16) with one at 4, 2.5 kW for one unit cooling. Levels 1 to 3 and 6 were not seen. Bytes 4 and 8 always `20` and `60`. Published as `Capacity request`. |
-| `ef` | 14 s | Constant `ff 09 de`. |
-| `1c` | 14 s | Pages, byte 4 = page 0 to 8, one page per message, so each page comes every two minutes. Page 5: bytes 5-6 fan speed in rpm. Page 2: bytes 5 to 7 a number that differs per unit (7232249, 7232382, 7232603 and 7232798 here: serial numbers?). *Inferred:* page 2 bytes 9-10 = filter counter: 10000 on all four units while all four showed the filter alarm, 0 eight minutes after "filter reset" on the remote of one unit and 5 nineteen minutes after that (16 minutes after two more resets). Published as `Filter usage`, 10000 = 100 %; On a single split the counter rose by 5 every 30 minutes while the unit was on (four times in a row), so one count is 6 minutes and 10000 is 1000 hours. *Inferred:* pages 7 and 8 hold five 16-bit values that read as decimal digits `0161`, `0559` and `0201` (page 7 bytes 5-6, 7-8, 9-10; page 8 bytes 5-6 and 10-11). E161 (mixed operation: a unit asks for the opposite mode), E559 (indoor unit stopped by an outdoor error) and E201 (communication tracking failed) are Samsung error codes, so this is probably the unit's error history; it did not change during the tests, and which slot is the newest is not known. Published as `Error history`. Pages 1, 3 and 4 are constant and the same on all units (see `21`), 0 and 6 are zero. |
-| `21` | 14 s | Pages, byte 7 = page `40` to `48`, bytes 8 to 11 the data. Constant and the same on all units: pages `40` to `43` hold `93 4a 82 08 11 0c 75 ae 92 17 29 70 51 4d 0a 00`, page `48` `00 7e 00 00`, the rest zero. Identification (model or software codes?). |
-| `28` | 14 s | Pages, byte 4 = page 0 to 3. Pages 0 and 1 repeat parts of the identification of `21` (`11 0c 75 ae 92` and `17 29 70 51 4d`) with byte 11 = 1, in turn with `ff` filler and byte 11 = 2 or 3. Pages 2 and 3 constant. Same on all units. `1c` pages 1 and 3 carry the same bytes again. |
+| `40` | 14 s | *Inferred:* the capacity the unit asks of the outdoor unit. Byte 9 = capacity of the unit in its present mode in steps of about 0.117 kW (400 BTU/h, or 100 kcal/h): `1b` (27) heating and `15` (21) cooling on units rated 3.2 and 2.5 kW, `1e` (30) in both modes on a unit rated 3.5 kW, `0d` (13) cooling with WindFree. Byte 11: bit `0x40` always set; the low three bits are 0 while the unit gets nothing (also while it asks but the compressor has not started), 7 from about 15 s after a start in heating, 5 once the room is at the working target or up to 1.4 K above it, 4 a little further up (seen at 1.4 and 1.7 K), 0 from about 2 K above. In cooling they are 3 (seen with the room 2.4 K or more above the target, on both systems). So this may be a field of bits (`0x04` heating, the two lowest how far the room is from the target) rather than one level. The total in `f3` followed: 3.2 kW with one unit at 7 or 5, 6.4 kW with two at 7, 1.8 kW (9/16) with one at 4, 2.5 kW for one unit cooling. Values 1, 2 and 6 were not seen. Bytes 4 and 8 always `20` and `60`. Published as `Capacity request`. |
+| `ef` | 14 s | Constant `ff 09 de`, on both systems. |
+| `1c` | 14 s | Pages, byte 4 = page 0 to 8, one page per message, so each page comes every two minutes. Page 5: bytes 5-6 fan speed in rpm. Page 2: bytes 5 to 7 a number that differs per unit (7232249, 7232382, 7232603 and 7232798 on the multi split, 7230646 on the single split: serial numbers?). *Inferred:* page 2 bytes 9-10 = filter counter: 10000 on all four units while all four showed the filter alarm, 0 eight minutes after "filter reset" on the remote of one unit and 5 nineteen minutes after that (16 minutes after two more resets). Published as `Filter usage`, 10000 = 100 %; On a single split the counter rose by 5 every 30 minutes while the unit was on (four times in a row), so one count is 6 minutes and 10000 is 1000 hours. *Inferred:* pages 7 and 8 hold the last five error codes of the unit as decimal digits, newest first: page 7 bytes 5-6, 7-8 and 9-10, then page 8 bytes 5-6 and 10-11. A unit that read `0554 0554 0101 0101 0000` read `0554 0554 0554 0101 0101` after it stopped with E554. The multi split's units hold `0161`, `0559` and `0201`: E161 (mixed operation: a unit asks for the opposite mode), E559 (indoor unit stopped by an outdoor error) and E201 (communication tracking failed). Published as `Error history`. Page 1 (`01 93 4a 08 02 08`) and page 4 (`02 01 6a 20 08 25`) are the same on both indoor models and page 3 is the first half of the product option code (see [Identification](#identification)); pages 0 and 6 are zero. |
+| `21` | 14 s | Pages, byte 7 = page `40` to `48`, bytes 8 to 11 the data, byte 4 always `03`. *Inferred:* pages `41` to `43` hold the product option code of the unit, ten bytes, followed by `0a 00`; page `40` is `93 4a 82 08` on both indoor models (see [Identification](#identification) for both). Page `45` bytes 8-9 = the error code while an error is active (see [Errors](#errors)), zero otherwise. Page `48` is `00 7e 00 00`, pages `44`, `46` and `47` are zero. |
+| `28` | 14 s | Pages, byte 4 = page 0 to 3. *Inferred:* pages 0 and 1 carry three option codes of the unit in turn, five bytes on each page; byte 11 = 1, 2 or 3 says which code (see [Identification](#identification)). Page 2: byte 6 = rated cooling capacity and byte 8 = rated heating capacity in 0.1 kW (`19` and `20` on the 2.5/3.2 kW units, `23` and `23` on the 3.5/3.5 kW unit); bytes 9 to 11 `0e 0e 06` on both. Page 3: zero on the multi split's units, `4a 45 59 47` (the letters JEYG) on the single split's. |
+| `54` | on a command | To `d0`: the unit's answer to a `b0` command of the controller, 33 to 51 ms after it, with the same eight data bytes (eight commands seen). |
 
 ## Outdoor unit to indoor units
 
@@ -55,19 +61,21 @@ The outdoor unit sends each of these every 5 s, alternating between two indoor a
 
 | Cmd | Content |
 |-----|---------|
-| `c0` | Decoded by `samsung_ac` for its log: 4 operation mode, 6 bit `0x80` four-way valve (on = heating) and bit `0x04` compressor, 8 outdoor temperature + 55, 10 discharge temperature + 55, 11 condenser temperature + 55. The component reads temperatures above 72 °C as Fahrenheit and prints negative ones as 250 and up; take the byte minus 55. *Inferred:* in byte 4, bit `0x80` = at least one indoor unit is switched on (it dropped for the seconds in which all four were off), bit `0x02` = compressor running, bit `0x08` always set: `88` standby, `8a` running. The four-way valve stays energised for about a minute after a stop in heating. |
+| `c0` | Decoded by `samsung_ac` for its log: 4 operation mode, 6 bit `0x80` four-way valve (on = heating) and bit `0x04` compressor, 8 outdoor temperature + 55, 10 discharge temperature + 55, 11 condenser temperature + 55. The component reads temperatures above 72 °C as Fahrenheit and prints negative ones as 250 and up; take the byte minus 55. *Inferred:* in byte 4, bit `0x80` = at least one indoor unit is switched on (it dropped for the seconds in which all four were off), bit `0x08` is always set and the two lowest bits say what the compressor does: 0 stopped, 1 cooling, 2 heating. So `08` everything off, `88` standby, `89` cooling, `8a` heating; the same on both systems. Byte 5 bit `0x10` = an error is active (see [Errors](#errors)). The four-way valve stays energised for about a minute after a stop in heating. |
 | `c1` | 8 compressor sump temperature + 55; `ff` on a unit without this sensor (seen on a single split). |
 | `c3` | *Inferred:* byte 7 = target speed of the outdoor fan in 10 rpm. `37`, `3e` and `41` (550, 620, 650) were each followed by the fan speed of `f0` settling within 10 rpm of it, `00` by the fan stopping. Other bytes zero. |
 | `a5` | *Inferred:* bytes 8-9 = input power of the outdoor unit in W, averaged over the minute before: the value is renewed once a minute (at a second that changes from one day to the next) and read 2 W four seconds after a start, when the current already stood for 180 W. Seen: 0 while stopped, 382 and 488 at 20 Hz, about 1500 at 41 Hz, about 2900 at 68 Hz. It matches the mean current of `f3` over that minute times the mains voltage within a few percent from about 3 A up, and is lower at low load (see [Checked against a sub-meter](#checked-against-a-sub-meter)). Bytes 4 to 7 `ff`. |
-| `f0` | Decoded by `samsung_ac`: 4 protection flags (bit `0x20` defrost), 5 to 7 order, target and current compressor frequency in Hz, 10 error code. *Inferred:* byte 8 = outdoor fan speed in 10 rpm (ramps 0 to 650 at a start; the component keeps only its two lowest bits). Byte 9 bit `0x40` = four-way valve: it changed within 2 s of the valve bit in `c0` all six times. |
+| `f0` | Decoded by `samsung_ac`: 4 protection flags (bit `0x20` defrost), 5 to 7 order, target and current compressor frequency in Hz, 10 error code. *Inferred:* the error code has 16 bits, bytes 10-11 (see [Errors](#errors)). Byte 8 = outdoor fan speed in 10 rpm (ramps 0 to 650 at a start; the component keeps only its two lowest bits). Byte 9 bit `0x40` = four-way valve: it changed within 2 s of the valve bit in `c0` all six times. |
 | `f1` | Four 16-bit expansion valve positions in steps, A to D. *Inferred:* valve A to D serve indoor address 00 to 03; 480 while initialising, 170 for a room that heats, 80 for an idle room. |
 | `f2` | Bytes 4-5: position of a fifth expansion valve (E) in steps: 480 at rest, 0 while the compressor runs. Board `cc` drives it (see below). The outdoor unit here has four ports. |
-| `f3` | 4 maximum frequency in Hz, 5 total capacity request in 0.1 kW, 8 input current of the unit in 0.1 A, 9 DC link voltage in 2 V (see [Checked against a sub-meter](#checked-against-a-sub-meter) for both). A single split left byte 9 at 0 also while its compressor ran and sends the voltage in `f4`. The component's own power value is ten times too low. *Inferred:* the maximum frequency is a moving limit: 90 while stopped, 60 with one unit cooling, between 38 and 57 with one unit heating, and the compressor slowed down when it fell below the running frequency. Byte 6 = stage: 1 stopped, 2 starting (from about 20 s before the start and for at least the first minute), 4 running normally. Byte 10: high nibble counts 0 to 4, low nibble is a value for indoor unit 0 to 3 in turn: 10 while that unit is idle, 8 or 7 while it heats. Byte 7 moves slowly between 125 and 133, also while stopped. Unknown. |
-| `f5` | *Inferred:* the outdoor unit reads out its parameter memory: byte 4 = address, one higher every 2.5 s (all 256 in eleven minutes), byte 5 and byte 11 = the content of two tables at that address. Static: 82 addresses were seen more than once, always with the same content. Values such as 60 and 90, the frequency limits seen in `f3`, are in there. |
-| `f8` | To the indoor units and to `f0`: five constant pages, byte 4 = page 1 to 5. Identification codes; page 5 holds the four bytes that board `cc` reports about itself in `19`. |
-| `c2`, `c5`, `ef` | Constant. |
-| `c6` | To `d0`: lets a registered controller send its commands (used by `samsung_ac`). |
-| `d1` | To `ad`, constant. |
+| `f3` | 4 maximum frequency in Hz, 5 total capacity request in 0.1 kW, 8 input current of the unit in 0.1 A, 9 DC link voltage in 2 V (see [Checked against a sub-meter](#checked-against-a-sub-meter) for both). A single split left byte 9 at 0 also while its compressor ran and sends the voltage in `f4`. The component's own power value is ten times too low. *Inferred:* the maximum frequency is a moving limit: 90 while stopped, 60 with one unit cooling, between 38 and 57 with one unit heating, and the compressor slowed down when it fell below the running frequency. Byte 6 = stage: 1 stopped, 2 starting (from about 20 s before the start and for at least the first minute), 4 running normally. Byte 7 minus 55 is probably the discharge temperature the unit aims at: it changes with the compressor speed in steps (75 up to 34 Hz, 68 at 42 to 50 Hz, 73 at 59 to 74 Hz, 77 to 78 from 75 Hz), keeps its last value after a stop, and in the one run that was long enough the discharge temperature of `c0` climbed to 75 with this value at 77, at which point the expansion valves, still until then, began to move. Byte 10: the high nibble counts the ports 0 to 4 (A to E), the low nibble is a value for that port: 10 while it gets no refrigerant (always, on port E), 7 or 8 while its unit heats or cools (mostly 7 while `40` byte 11 of that unit is at 7, mostly 8 while it is at 5). Unknown. |
+| `f5` | *Inferred:* the outdoor unit reads out its parameter memory: byte 4 = address, one higher every 2.5 s (all 256 in eleven minutes), byte 5 and byte 11 = the content of two tables at that address. Static: every address was seen many times over a day, always with the same content. Addresses `00` to `7f` differ almost entirely between the two outdoor units (5 of 256 bytes equal), `80` to `ff` are equal in 151 of 256 bytes, so the upper half looks like a block the two models share. The 80 and 170 steps that the multi split gives the valves of idle and heating rooms stand close together in its second table (`36`, `37` and `3b`). What the entries mean is not known. |
+| `f8` | To the indoor units and to `f0`: five constant pages, byte 4 = page 1 to 5. Software codes with their dates (see [Identification](#identification)); page 5 holds the four bytes that board `cc` reports about itself in `19`. |
+| `c2` | Constant `33 00 00 00 00 ff 00 00`. |
+| `c5` | All zero. On a single split byte 6 counts the energy used (see [Single split](#single-split)). |
+| `ef` | Constant `2f 3f 0f 1f 0f 01 3f 00`; `2f 3b 01 1f 00 01 3f 00` on the single split. Byte 6 may hold one bit per indoor unit (`0f` with four, `01` with one). |
+| `c6` | To `d0`: lets a registered controller send its commands (see [Controller](#controller-to-indoor-unit)). |
+| `d1` | To `ad`: the controller addresses that are free (see [Controller](#controller-to-indoor-unit)). |
 
 Message `8d` (power, used by `samsung_ac`) never appeared on this system.
 
@@ -79,59 +87,72 @@ The bridge publishes the pipe temperatures of `16` to `18`. All *inferred*:
 | Cmd | From | Content |
 |-----|------|---------|
 | `12` | `cc` | Three 16-bit valve positions in steps: expansion valves C, D and E. The first two show the same numbers as C and D in `f1`, a few seconds earlier (52, 238, 425, 480 while valve C initialised); the third is the valve of `f2`. So this board drives those three valves; A and B are on the main board. `0x2000` is added to a value while that valve is initialised (closed, then reopened), one valve after the other. |
-| `12` | `c8` | The positions the main board asks for, in the same order: 480 480 480 at rest, 80 80 0 while heating, `ff` in all bytes once after each stop. |
+| `12` | `c8` | The positions the main board asks for, in the same order: 480 480 480 at rest, 80 80 0 while heating. About a minute after each stop it sends `ff` in all bytes for up to 47 s and then `21 e0` three times: 480 with the same `0x2000`, the order to initialise, which `cc` then carries out. |
 | `16` | `cc` | Four 16-bit temperatures in 0.1 °C. |
 | `17`, `18` | `cc` | Four more: `17` bytes 6 to 11 and `18` bytes 4-5 (`fe0c` = no sensor in the other places). Two temperatures per port: the main board repeats all eight in `0f` and `10` as pairs, one of `17`/`18` with one of `16`. While heating at full load the `16` values were 52 to 67 °C and the `17`/`18` values 42 to 46 °C, next to 44 to 47 °C on the indoor pipes, which fits the gas pipe (`16`) and the liquid pipe (`17`/`18`) of each port. Order, from the pairs and from the liquid pipe that fell fastest after one indoor unit stopped heating: port A = `18` bytes 4-5 with `16` bytes 10-11, B = `17` bytes 10-11 with `16` bytes 8-9, C = `17` bytes 8-9 with `16` bytes 6-7, D = `17` bytes 6-7 with `16` bytes 4-5. Ports A, B and D are backed by such an event (units 00, 01 and 03 stopped in turn, about 11 to 15 °C in 75 s), port C follows by elimination. |
 | `0f`, `10` | `c8` | The eight temperatures above in whole degrees + 55, in bytes 5, 7, 9 and 11: `0f` = liquid A, gas A, liquid B, gas B; `10` = liquid C, gas C, liquid D, gas D. |
-| `19` | `c8` | Byte 9 follows the current of `f3` in 0.1 A while it rises (31 to 67 matched it at ten points) and keeps its highest value when the current falls: probably the peak current since the start. 0 while stopped. Byte 4 is `40` in the messages that carry it and `41` in the others. |
-| `11`, `1b` | `c8` | Constant. |
-| `15`, `19`, `1b` | `cc` | Constant. `19` = `00 03 00 00 82 10 8a 15`, the identification that `f8` page 5 repeats. |
+| `11` | `c8` | `00 37 00 37 00 00 00 00`: the layout of `0f` and `10` for a fifth port, with 0 °C (`37`) in the places of sensors that are not there. |
+| `15` | `cc` | `00 00 00 00 fe 0c fe 0c`: the layout of `16` to `18` with two more empty sensor places. |
+| `19` | `c8` | Two pages in turn, byte 4 = `40` or `41`. Page `40` byte 9 = the highest input current since the compressor started, in 0.1 A: it follows `f3` byte 8 upwards, keeps its value when the current falls (27 for a minute at 20 Hz while the current was 2.0 to 2.4 A, 28 through a dip from 2.7 to 2.3 A) and was never below the current. 0 while stopped. Page `41` is constant `41 00 00 01 00 00 fe 00`. |
+| `19` | `cc` | Constant `00 03 00 00 82 10 8a 15`: the software code and date of this board (see [Identification](#identification)), which `f8` page 5 repeats. |
+| `1b` | both | Constant: `10 b4 00 00 00 04 5c ac` from `c8`, `10 f0 00 00 00 00 00 b9` from `cc`. Unknown. |
 
 ## Single split
 
-Seen on a second system: one indoor unit AR12RXWXCWKNEU (address `00`) on its own outdoor unit
-(`c8`): four logs of 20 to 60 s and one of two hours on the same day, with two stops, one start and
-90 minutes of heating at 30 to 81 Hz. The messages above apply, with these differences. All of it
-is inferred from those logs.
+Seen on the second system (indoor unit at address `00`, outdoor unit `c8`): short logs through one
+day, one log of two hours with two stops, one start and 90 minutes of heating at 30 to 81 Hz, and
+seven minutes of cooling at 58 to 69 Hz. The messages above apply, with these differences. All of
+it is inferred from those logs.
 
-- No board `cc`, so no port temperatures, and no `a5` in two logs that each covered the tenth
-  second of a minute: this unit does not report its own power.
-- `f3` byte 9 (voltage) stays 0; current, capacity request and maximum frequency are as above.
-  Byte 4 (maximum frequency) is 100 while stopped and 78 or 81 while running. Byte 6 (stage) is 0
-  stopped, 1 starting, 2 running. Byte 7 follows the compressor frequency while it runs (40 at
-  30 Hz, 48 at 44 Hz, 59 at 68 Hz, 66 at 81 Hz, so about 26.5 + 0.49 x Hz) and falls to between 31
-  and 36 within two minutes of a stop. Unknown.
-- `f1` holds one valve: bytes 4-5 its position (480 at rest, 160 to 174 while heating), byte 6 the
-  compressor frequency in Hz (the same number as `f0` byte 7), byte 8 `10` while running, byte 11 `80`.
-- `c1` repeats the valve position in bytes 4-5; byte 8 (sump temperature) is `ff`.
+- No board `cc`, so no port temperatures, and no `a5`. The unit reports its energy in `c5` instead
+  (below).
+- `f3` byte 9 (voltage) stays 0; current and maximum frequency are as above. Byte 4 (maximum
+  frequency) is 100 while stopped, 76 to 88 while heating and 80 while cooling. Byte 5 is the
+  capacity code of `40` byte 9 (`1e`) while the unit asks, else 0. Byte 6 (stage) is 0 stopped, 1
+  from the request until about two minutes after the compressor started, 2 running; bit `0x20` is
+  added while cooling (`22`) and bit `0x04` while an error is active (`06`).
+- `f3` byte 7 follows the compressor frequency while it runs: 0.50 x Hz + 25 through 90 minutes of
+  heating (436 messages, all but one within one unit of that line, whatever the temperatures
+  did) and 0.49 x Hz + 22 in cooling. After a stop it falls to between 27 and 36 and stays there;
+  it was 25 in the first log of the day, before the first start. Probably the discharge
+  temperature the unit aims at, here without the offset of 55 (see
+  [Open questions](#open-questions)).
+- `f1` holds one valve: bytes 4-5 its position (480 at rest, 77 to 175 while heating, 234 to 241
+  while cooling), byte 6 the compressor frequency in Hz (the same number as `f0` byte 7), byte 11
+  `80`. Byte 8 was `00` before the first start of the day, `10` from that start in heating on,
+  also through the stops, and `50` while cooling.
+- `c1` repeats the valve position in bytes 4-5; byte 6 is `60`, bytes 8 (sump temperature) and 11
+  are `ff`. `c3` byte 9 is `10`.
+- The four-way valve was released about two minutes after the compressor stopped, both times.
 
-Messages of the outdoor unit that the multi split never sent:
+Messages of the outdoor unit that the multi split never sent, and two that it sends empty:
 
 | Cmd | Content |
 |---|---|
-| `8d` | To `00` and, every half second, to `f0`: the indoor unit's state back. Byte 4 = byte 8 of `20` (power and mode), byte 5 = fan (low three bits of `20` byte 7), byte 8 = low byte of the room temperature in 0.1 °C, bytes 9-10 = pipe out temperature in 0.1 °C (both follow `2f` within a second or two). `samsung_ac` reads this message as power figures, which it does not hold here. |
-| `f4` | Byte 6 = DC link voltage in 2 V: 322 to 328 V while stopped, 304 to 324 V while running, the same range and the same ratio to the mains voltage as `f3` byte 9 of the multi split. Byte 4 minus 55 is possibly the temperature of the inverter heat sink: 5 to 6 while stopped at 3 to 4 °C outside, 8 at 0.4 kW, 10 to 11 at 1 kW, back to 6 within a minute of a stop, while the fan still ran. Byte 7 is 0 while stopped, jumps between 0 and 4 at low load and stays at 3 or 4 at higher load. Unknown. |
-| `82` | Two pages in turn, byte 4 = 1 or 2. Page 1 bytes 5 and 6 = compressor frequency in Hz (0 while stopped, 49, 53, 59, 67 with `f0`), byte 9 constant `2a`. Page 2 zero. |
-| `a9` | Byte 8, low bits = steps of a start in heating: `01` from 20 s before the compressor starts, `02` six minutes later, `04` three minutes after that; the compressor stayed at 45 Hz or below until `04` and sped up within 10 s of it. Bit `0x80` was set a minute after `04` and stayed until the stop; a log that began mid-run showed `82`. `00` while stopped. Seen at one start. Byte 7 constant `8f`. |
-| `80` | Byte 5 = stage, as `f3` byte 6. Byte 7 counts the steps of a start: `00`, `10`, `20`, `30` at 12 s intervals around the start of the compressor, `50` from two minutes later, and it keeps `50` after a stop. Byte 8 follows a stop: `02` for 62 s (the outdoor fan runs on), `03` until 3 min 7 s after the stop (probably the restart lock of the compressor), then `05`; both stops gave the same times to the second. |
-| `f5` | The parameter readout of the multi split (byte 4 address, bytes 5 and 11 content) with more in it: bytes 6 to 9 constant `64 50 55 36`, byte 10 = highest input current since the compressor started, in 0.1 A (it followed `f3` byte 8 upwards, kept 20 while the current fell to 10, ended at 43 and went to 0 at the stop), like `19` byte 9 of the multi split. |
-| `c5` | Byte 6 counts up during a long heating run: 1 after 15 minutes, then one more every 7 to 8 minutes (10 after 82 minutes), 0 from the stop. A run of about 45 minutes that ended at 1 shows it is no plain clock. Possibly the counter that leads to a defrost; none happened (3 °C outside, coil at 2 to 3 °C). Byte 5 is `80` for 25 s, starting 20 s after a stop. All zero on the multi split. |
-| `c2` | Byte 11 is `10`, then `20`, for 12 s each just before the compressor starts, else `00`. Byte 4 `60` (`33` on the multi split). |
-| `db` | Only when the unit is switched off: the indoor unit sends pages 1, 1, 2 and 3 within a second (byte 4 = page, byte 6 `04`), the outdoor unit answers once with page 1, all zero. Page 3 bytes 7-8 hold a 16-bit number, low byte first: 23594 after 92.9 minutes switched on, 11403 after an earlier session of unknown length. 256 per minute would make it 92.2 and 44.5 minutes. Run time of the session, or the figure the remote's Usage option shows; not settled. |
-| `e6` | Two constant pages, `01 01 93 1a 17 11 06` and `02 03 72 3c 17 11 17`. The last three bytes read as dates (2017-11-06 and 2017-11-17), so possibly software versions. |
-| `c9` | Pages that repeat identification bytes of the indoor unit's `1c` and `28`. |
-| `88`, `8f` | All zero. |
+| `c5` | Byte 6 = the energy the unit has used since the compressor started, in steps of 0.1 kWh: the figure that the remote's Usage option puts on the display (it showed 0.2 within a few minutes of this byte reading 2). Nine steps in a row took 100.9 Wh each by the bridge's own estimate (between 91 and 105 Wh), and the sub-meter kept pace within its 0.1 kWh resolution (see [Checked against a sub-meter](#checked-against-a-sub-meter)). The first step of a run comes late: 124 Wh by the estimate, 15 minutes after the start. The byte goes back to 0 within 15 s of the unit being switched off or stopping with an error; whether a stop by the thermostat clears it too is not known. Byte 5 is `80` in two messages in a row, starting 30 to 40 s after a stop. The bridge does not use this message yet. |
+| `8d` | To `00` and, every half second, to `f0`: the indoor unit's state back. Byte 4 = byte 8 of `20` (power and mode), byte 5 = fan (low three bits of `20` byte 7), bytes 7-8 = room temperature and bytes 9-10 = pipe out temperature, 16 bits in 0.1 °C: equal to `2f` in 521 messages, and zero while the unit is off and for up to two minutes after it is switched on. `samsung_ac` reads this message as power figures, which it does not hold here. |
+| `f4` | Byte 6 = DC link voltage in 2 V: 322 to 328 V while stopped, 304 to 324 V while running, the same range and the same ratio to the mains voltage as `f3` byte 9 of the multi split. Byte 4 minus 55 is probably the temperature of the inverter heat sink (the service manual lists a heat sink sensor): 2 K above the outdoor temperature in all 30 readings taken after ten minutes or more at rest, 3 to 8 K above it while heating at 1 to 4.3 A with the fan at 500 to 870 rpm, and climbing from 12 to 19 °C in seven minutes of cooling at 2.3 to 2.7 A with the fan at 260 rpm in air of 5 °C. Byte 7 is a current in whole amperes: at 50 Hz and above it is the input current of `f3` rounded, give or take one, while at 30 to 49 Hz it jumps between 0 and 5 from one message to the next. Possibly the compressor current, for which the manual lists a sensor of its own. |
+| `82` | Two pages in turn, byte 4 = 1 or 2. Page 1 bytes 5 and 6 = the frequency ordered from the compressor (`f0` byte 5); the two differed in two messages (36 and 60) just after the start sequence let the compressor speed up. Byte 9 was 0 until the unit stopped with E554 and `2a` from then on, also after the error was cleared: the low byte of 554 (see [Errors](#errors)). Page 2 zero. |
+| `a9` | Byte 8, low bits = steps of a start in heating: `01` from 20 s before the compressor starts, `02` 5 min 40 s after the start, `04` three minutes after that; the compressor stayed at 45 Hz or below until `04` and sped up within 20 s of it. Bit `0x80` was set a minute after `04` and stayed until the stop; a log that began mid-run showed `82`. `00` while stopped. Seen at one start. Byte 7 is `8f` in heating and at rest and `28` while cooling. |
+| `80` | Byte 5 = stage, as `f3` byte 6 without the cooling bit. Byte 7 counts the steps of a start: `00` when the unit asks, `10`, `20`, `30` at 12 s intervals around the start of the compressor, `50` from two minutes later, and it keeps `50` after a stop. Byte 8 follows a stop: `02` for 62 s (the outdoor fan runs on), `03` until 3 min 7 s after the stop (probably the restart lock of the compressor), then `05`; both stops gave the same times to the second. Byte 9 bit `0x20` = cooling. |
+| `c2` | Byte 11 is `10`, then `20`, for 12 s each around the start of the compressor (the same steps as `80` byte 7), else `00`. Byte 8 bit `0x80` = an error is active. Byte 4 `60` (`33` on the multi split), byte 9 `00` (`ff` there). |
+| `f5` | The parameter readout of the multi split (byte 4 address, bytes 5 and 11 content) with more in it: bytes 6 to 9 constant `64 50 55 36`, byte 10 = highest input current since the compressor started, in 0.1 A (it followed `f3` byte 8 upwards, kept 20 while the current fell to 10, was never below the current and went to 0 at the stop), like `19` byte 9 of the multi split. |
+| `88` | The error that is active: bytes 5-6 the code, byte 7 the address of the unit that raised it (see [Errors](#errors)). All zero otherwise. |
+| `8f` | All zero in heating. While cooling, three 16-bit numbers in bytes 5-6, 7-8 and 9-10 that did not change in seven minutes: 250, 103 and 244. If they are temperatures in 0.1 °C, the middle one (10.3) is close to the 10.7 °C at which the indoor coil stayed through that run while the compressor sped up. Unknown. |
+| `db` | Only when the unit is switched off: the indoor unit sends pages 1, 1, 2 and 3 within a second (byte 4 = page, byte 6 `04`), the outdoor unit answers once with page 1, all zero. Page 3 bytes 7-8 were `2a 5c` after 92.9 minutes switched on and `8b 2c` after a session that began 34.9 minutes before. Read low byte first (23594 and 11403), 256 per minute would make the first 92.2 minutes but the second 44.5, so it is not simply the time since the last switch-on. Unknown. |
+| `e6` | Two constant pages, `01 01 93 1a 17 11 06` and `02 03 72 3c 17 11 17`: two software codes with their dates (see [Identification](#identification)). |
+| `c9` | Pages 0 and 1 in the layout of the indoor unit's `28`: its product option code and its second option code, in turn. |
 
-The indoor unit's `25` behaves differently here: byte 8 is `03` only for 25 s after each stop of the
-compressor and byte 4 turns `01` about six minutes after the unit is switched off, until it is
-switched on again. Unknown.
+The indoor unit's `25` behaves differently here: byte 8 is `03` for 25 s, starting about 15 s
+after each stop of the compressor, and byte 4 turns `01` a little under six minutes after the unit
+is switched off, until it is switched on again. Unknown.
 
 Checked the other way round against a two-hour log of the multi split (127 255 messages, four
 indoor units, mostly stopped, with 14 minutes of heating at up to 2.8 kW at the end):
 
 - `80`, `82`, `88`, `8d`, `8f`, `a9`, `c9`, `e6`, `f4` and `db` do not occur once.
-- `c5` is all zero in all 5594 messages, through the heating run too. That run was shorter than the
-  15 minutes the single split needed for its first count, so the counter is not ruled out there.
+- `c5` is all zero in all 5594 messages, through the heating run too, in which the unit used
+  0.3 kWh. The remote's Usage option shows hours on that system, not kWh.
 - `c2` never changes: `33 00 00 00 00 ff 00 00`, also at the start of the compressor.
 - `f5` bytes 6 to 10 are zero: 256 addresses in turn with content in bytes 5 and 11 only.
 - `25` byte 8 is `03` in 1955 of 1960 messages and `00` in the other five, so it does not mark the
@@ -139,6 +160,55 @@ indoor units, mostly stopped, with 14 minutes of heating at up to 2.8 kW at the 
 
 So the start steps, the stop steps and the session number of `db` are known from the single split
 only.
+
+## Identification
+
+*Inferred*, apart from the product option code, which the service manual confirms.
+
+- **Option codes** (`28` pages 0 and 1, `21` pages `41` to `43`, `1c` page 3, and `c9` of the
+  single split's outdoor unit). A Samsung option code has 24 digits in four groups that begin with
+  0, 1, 2 and 3. The bus leaves those four digits out and packs the other twenty into ten bytes,
+  two digits to a byte, the low nibble first. `11 0c 75 ae 92` `17 29 70 51 4d` is
+  011C05-17EA29-271920-3715D4, the product option code that the
+  [service manual](https://manualmachine.com/samsung/ar18rxwxcwkxeu/24088935-service-manual)
+  (section 3-3) lists for the AR09RXWXCWK. The AR12 unit sends 011805-15EA6B-272323-3717D4; the
+  manual has 011C05 as the first group for that model, the other three groups are the same.
+  `28` sends three codes in turn (byte 11 = 1, 2, 3): the product option code, and two more that
+  are `ff` (never written) on the four units of the multi split and
+  020000-100000-200001-300079 and 035947-104A45-200000-300001 on the single split's unit. Codes
+  that begin with 02 are installation options in Samsung's manuals.
+- **Rated capacity**: `28` page 2 (see the table above).
+- **Software codes and dates.** `e6` of the single split's outdoor unit holds, twice, a type, a
+  two-byte code and three bytes that read as a date: `01` `93 1a` `17 11 06` and `03` `72 3c`
+  `17 11 17`. Its `f8` holds the same two dates packed into two bytes, the last digit of the year
+  and the month in the first and the day in the second: `7b 06` (page 1, after the code `78 b0`)
+  and `7b 17` (page 3, after `e8 b2`, and again at the end of page 2). Read the same way, `f8` of
+  the multi split says 2019-03-14 (`93 14`, page 1), 2019-01-03 (`91 03`, pages 2 and 3) and
+  2018-10-15 (`8a 15`, page 5, after the code `82 10`: the bytes that board `cc` sends in `19`).
+  None of these is later than 2019, the year on both nameplates, and every month and day exists,
+  which is why they are taken for dates. The indoor units have the same shapes: `1c` page 1
+  (`01` `93 4a` `08 02 08`) and `21` page `40` (`93 4a` `82 08`, the packed form of the same) and
+  `1c` page 4 (`02` `01 6a` `20 08 25`). There the reading is less sure: 2008 or 2018 for the first
+  and 2020 for the second, a year after the outdoor units were made.
+- **A number per indoor unit**: `1c` page 2 bytes 5 to 7 (see the table above).
+
+## Errors
+
+*Inferred* from one stop of the single split with E554 on its display. The service manual calls
+E554 "gas leak error" and shows it on the indoor display together with E422, "EEV or valve close
+error". These fields were set in the log taken a moment after the stop and clear again in the next
+one, 26 minutes later, with the unit switched off:
+
+| Where | What |
+|---|---|
+| `f0` bytes 10-11 | `02 2a` = 554: the code as a 16-bit number. `samsung_ac` reads byte 10 only and showed 2. |
+| `88` | Bytes 5-6 `02 2a`, byte 7 `c8`, the address of the outdoor unit. |
+| `21` page `45` (from the indoor unit) | Bytes 8-9 `02 2a`. |
+| `c0` byte 5 | Bit `0x10`. |
+| `c2` byte 8 | Bit `0x80`. |
+| `80` byte 5 and `f3` byte 6 | `06`: the stage with bit `0x04`. |
+| `82` page 1 byte 9 | `2a`, the low byte of the code. It stayed after the error was cleared, to the end of the logs four hours later. |
+| `1c` pages 7 and 8 | The code enters the history as `05 54`, in decimal digits. |
 
 ## Checked against a sub-meter
 
@@ -173,22 +243,67 @@ was 240.6 to 242.8 V throughout, so nothing below is tested at other voltages.
 - **`a5`** lags by up to a minute, so it cannot be compared with single meter readings while the
   load changes. Over the run the bridge counted 0.35 kWh from it and the meter 0.3 kWh (it shows
   0.1 kWh steps).
+- **`c5` of the single split** (energy in 0.1 kWh): when the meter had counted 1.0 kWh since
+  the unit was switched on, 0.04 kWh of it for both systems at rest, the byte had turned 9 two
+  minutes before; at 1.2 kWh it had stood at 10 for eight minutes. So the unit's own count agrees
+  with the meter within the meter's 0.1 kWh steps. It seems to run a few percent low, which would
+  be the 0.02 kWh it leaves out at a start.
 - **At rest** the meter shows 23 to 31 W, 0.5 A and a power factor of 0.2 for both systems
   together, while both units report no current and no power.
 
 ## Controller to indoor unit
 
-`samsung_ac` sends `b0` from `d0` when the outdoor unit grants it with `c6`: 4 swing, 5 room
-temperature, 6 set temperature (bits 4 to 0) and fan (bits 7 to 5), 7 mode, 8 power, 9 `21`.
+The outdoor unit sends `d1` to `ad` every 0.6 s. *Inferred:* byte 4 has one bit for each
+controller address that is still free, `d0` in bit 0: it was `ff` in a log taken before the bridge
+had registered and `fe` in every log since. Once a controller is registered the outdoor unit polls
+it with `c6` to `d0` at the same rate (bytes 4 to 6 `01 00 04`, byte 7 = the number of indoor
+units, 4 and 1 on the two systems), and the controller may answer with a command.
+
+`samsung_ac` sends `b0` from `d0`: 4 swing, 5 room temperature, 6 set temperature (bits 4 to 0)
+and fan (bits 7 to 5), 7 mode, 8 power, 9 `21`. The indoor unit answers with `54` (see above).
 
 Not found on the bus:
 
 - **Display light, beep, auto clean and Single user.** Toggling them with the remote changed nothing in any message (Single user: one short log).
-- **Usage.** On a multi-split the remote's Usage option shows the hours a unit has run since it was
-  switched on (0.4, then 0.5). Pressing it changed nothing on the bus, and no message counts that way.
+- **Usage on a multi split.** There the remote's Usage option shows the hours a unit has run since
+  it was switched on (0.4, then 0.5). Pressing it changed nothing on the bus, and no message counts
+  that way. On a single split it shows kWh, and that number is on the bus (`c5`).
 - **A command for WindFree, quiet or sleep.** The state of WindFree is visible (`23`), a command to
   set it is not known. The `a0` command of wired remotes (link above) has the same layout as `b0`
   and carries sleep, quiet, filter reset and blade position bits; whether `b0` accepts them is untested.
 
 Pressing any button on the infrared remote makes the unit take over the remote's whole state (set
 temperature, fan, mode), so a remote can undo changes made over the bus.
+
+## Open questions
+
+Every message that either system sent in a day of logs is in the tables above (about 233 000
+messages). No defrost happened in them, so what a defrost looks like, on either system, is still to
+be seen; `f0` byte 4 was zero throughout.
+
+Guesses, and what would settle each:
+
+| What | Guess | What would settle it |
+|---|---|---|
+| `c5` byte 6, single split | Energy in 0.1 kWh, as shown by Usage | Readings of Usage at a noted time, against the byte at that second. Open: does a stop by the thermostat clear it, and what does it do through a defrost. |
+| `f3` byte 7 | The discharge temperature the unit aims at (multi split: minus 55) | Long runs: the discharge temperature should settle near it, and the valve should close while it is below and open while it is above. On the single split the discharge temperature stayed 24 to 33 K below it for 80 minutes while the valve closed from 175 to 77 steps, but that unit is suspected of a fault, so this proves nothing yet. |
+| `f4` byte 4 | Heat sink temperature + 55 | A defrost or a hot day: it should rise when the fan stops under load. |
+| `f4` byte 7 | Compressor current in A | A clamp meter on a compressor lead. |
+| `40` byte 11 | Bits: `0x04` heating, two bits of distance to the target | More thermostat cycles, and cooling near the target. |
+| `8f` | Three targets of the cooling control, in 0.1 °C | A longer cooling run with another set temperature. |
+| `a9` byte 7 | A constant per mode (`8f` heating, `28` cooling) | Other modes: dry, fan, auto. |
+| `82` page 1 byte 9 | Low byte of the last error since power-up | A power cycle: does it return to 0? |
+| `db` page 3 bytes 7-8 | A session figure of the indoor unit | More switch-offs after sessions of known length. |
+| `24` byte 9 | Relative humidity | A hygrometer next to the unit for a day. |
+| `1c` page 2 bytes 5 to 7 | Serial number | The label of an indoor unit. |
+| `1c` pages 1 and 4, `21` page `40` | Software code and date | The production date on the label of an indoor unit (the second date reads 2020-08-25). |
+| `28` codes 2 and 3 | Installation option codes | Entering an option code with the remote. |
+| `ef` from the outdoor unit, byte 6 | One bit per indoor unit | A system with two or three indoor units. |
+| `19` page `41` byte 10 (`fe`) | The mask of `d1` | A log taken with no controller registered. |
+| `f3` byte 10, low nibble | A set point per port | Not known what to look for. |
+| `25` bytes 4 and 8 | Markers of the indoor unit after a stop | Not known what to look for. |
+
+Not understood, and constant in every log: the content of the `f5` tables; `c2` bytes 4 and 9;
+`c1` byte 6 and `c3` byte 9 of the single split; `40` bytes 4 and 8; `23` byte 11; `21` page `48`;
+`28` page 2 bytes 9 to 11 and page 3; `ef` in both directions; `1b`; `c6` bytes 4 to 6; `f1` byte
+11 and `f5` bytes 6 to 9 of the single split; the bytes around the codes and dates in `f8`.
