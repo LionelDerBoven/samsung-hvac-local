@@ -1,0 +1,131 @@
+// Samsung HVAC Local: values of older, non-NASA systems that samsung_ac does not publish.
+//
+// The samsung_ac component decodes only part of the non-NASA messages, and publishes less than it
+// decodes. This picks the rest out of the bytes received on the bus:
+//   2F (indoor unit)  room and pipe temperatures in 0.1 °C; message 20 has the same values in
+//                     whole degrees, rounded down
+//   C0 (outdoor unit) four-way valve, discharge and condenser temperature
+//   C1 (outdoor unit) compressor sump temperature
+//   F1 (outdoor unit) positions of the four expansion valves
+//   F3 (outdoor unit) inverter current and voltage, for units that never send the power message 8D
+// Seen on an AJ080RCJ4EG. Used by esphome/units/*-non-nasa.yaml; tested by
+// esphome/test/non_nasa_test.cpp.
+#pragma once
+
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <vector>
+
+namespace hvac_local {
+
+// Temperatures of one indoor unit in °C, NAN = not known (any more).
+struct NonNasaIndoor {
+  float room = NAN;
+  float pipe_in = NAN;
+  float pipe_out = NAN;
+};
+
+// Values of the outdoor unit, NAN = not received yet.
+struct NonNasaOutdoor {
+  float power_w = NAN;  // inverter (compressor) power
+  float discharge = NAN;
+  float condenser = NAN;
+  float sump = NAN;
+  float four_way_valve = NAN;  // 0 or 1
+  float expansion_valve[4] = {NAN, NAN, NAN, NAN};
+};
+
+class NonNasaReader {
+ public:
+  // Feeds received bytes, in chunks of any size. True when they completed at least one power (F3)
+  // message.
+  bool feed(const std::vector<uint8_t> &bytes, uint32_t now_ms) {
+    bool power = false;
+    for (uint8_t b : bytes) {
+      buffer_.push_back(b);
+      while (!buffer_.empty() && buffer_[0] != START) buffer_.erase(buffer_.begin());
+      if (buffer_.size() < FRAME) continue;
+      if (!valid()) {
+        buffer_.erase(buffer_.begin());  // not a message start: look for the next one
+        continue;
+      }
+      power |= read_message(now_ms);
+      buffer_.clear();
+    }
+    return power;
+  }
+
+  const NonNasaOutdoor &outdoor() const { return outdoor_; }
+
+  // Last temperatures of an indoor unit; all NAN when it sent none in the last two minutes
+  // (it normally does every 15 s).
+  NonNasaIndoor indoor(uint8_t address, uint32_t now_ms) const {
+    auto it = indoor_.find(address);
+    if (it == indoor_.end() || now_ms - it->second.received_ms > MAX_AGE_MS) return {};
+    return it->second.values;
+  }
+
+ private:
+  static constexpr size_t FRAME = 14;
+  static constexpr uint8_t START = 0x32, END = 0x34, OUTDOOR = 0xC8, MAX_INDOOR = 0x0F;
+  static constexpr uint32_t MAX_AGE_MS = 120000;
+
+  struct Received {
+    NonNasaIndoor values;
+    uint32_t received_ms;
+  };
+
+  bool valid() const {
+    if (buffer_[FRAME - 1] != END) return false;
+    uint8_t sum = 0;
+    for (size_t i = 1; i < FRAME - 2; i++) sum ^= buffer_[i];
+    return sum == buffer_[FRAME - 2];
+  }
+
+  uint16_t word(size_t i) const { return (buffer_[i] << 8) | buffer_[i + 1]; }
+  float tenths(size_t i) const { return static_cast<int16_t>(word(i)) / 10.0f; }
+  float degrees(size_t i) const { return buffer_[i] - 55.0f; }
+
+  // Reads the complete message in the buffer. True for a power message.
+  bool read_message(uint32_t now_ms) {
+    const uint8_t src = buffer_[1], cmd = buffer_[3];
+    if (src <= MAX_INDOOR && cmd == 0x2F) {
+      // Bytes 4 and 5 hold the unit's own working target, some degrees above the set temperature
+      indoor_[src] = {{tenths(6), tenths(8), tenths(10)}, now_ms};
+      return false;
+    }
+    if (src != OUTDOOR) return false;
+    switch (cmd) {
+      case 0xC0:
+        outdoor_.four_way_valve = (buffer_[6] & 0x80) ? 1.0f : 0.0f;
+        outdoor_.discharge = degrees(10);
+        outdoor_.condenser = degrees(11);
+        return false;
+      case 0xC1:
+        outdoor_.sump = degrees(8);
+        return false;
+      case 0xF1:
+        for (size_t i = 0; i < 4; i++) outdoor_.expansion_valve[i] = word(4 + 2 * i);
+        return false;
+      case 0xF3:
+        // Inverter current in 0.1 A and DC link voltage in 2 V steps
+        outdoor_.power_w = (buffer_[8] * 0.1f) * (buffer_[9] * 2.0f);
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  std::vector<uint8_t> buffer_;
+  std::map<uint8_t, Received> indoor_;
+  NonNasaOutdoor outdoor_;
+};
+
+inline NonNasaReader &non_nasa() {
+  static NonNasaReader reader;
+  return reader;
+}
+
+}  // namespace hvac_local

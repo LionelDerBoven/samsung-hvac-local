@@ -10,6 +10,9 @@
 #   unit_name: display name of the unit (sub-device), e.g. "Living"
 #   room_temperature_offset (optional, default 0): added to the room temperature
 #
+# Include units/outdoor-non-nasa.yaml too: it reads the messages with the temperatures in 0.1 °C.
+# Without them this falls back to the whole degrees of samsung_ac.
+#
 # Also set these substitutions in your config (the protocol has no such features):
 #   cap_windfree, cap_quiet, cap_fast, cap_sleep, cap_eco, cap_longreach: "false"
 
@@ -34,21 +37,61 @@ samsung_ac:
           temperature_step:
             target_temperature: 1 # whole degrees only on this protocol
             current_temperature: 1
-      room_temperature:
-        name: "Room temperature"
-        device_id: ${unit_id}
+      room_temperature: # whole degrees; published below with a decimal
+        id: ${unit_id}_room_whole
+        internal: true
         on_value:
           - lambda: id(bus_seen) = true; id(last_bus_ms) = millis();
       indoor_eva_in_temperature:
-        name: "EVA in temperature"
-        device_id: ${unit_id}
-        entity_category: diagnostic
+        id: ${unit_id}_eva_in_whole
+        internal: true
       indoor_eva_out_temperature:
-        name: "EVA out temperature"
-        device_id: ${unit_id}
-        entity_category: diagnostic
+        id: ${unit_id}_eva_out_whole
+        internal: true
 
 sensor:
+  # Message 2F (see components/hvac_local/non_nasa.h), sent about every 15 s
+  - platform: template
+    name: "Room temperature"
+    device_id: ${unit_id}
+    unit_of_measurement: °C
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    update_interval: 15s
+    lambda: |-
+      float t = hvac_local::non_nasa().indoor(0x${address}, millis()).room;
+      if (std::isfinite(t)) return t + (${room_temperature_offset});
+      if (id(${unit_id}_room_whole).has_state()) return id(${unit_id}_room_whole).state;
+      return {};
+  - platform: template
+    name: "EVA in temperature"
+    device_id: ${unit_id}
+    unit_of_measurement: °C
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      float t = hvac_local::non_nasa().indoor(0x${address}, millis()).pipe_in;
+      if (std::isfinite(t)) return t;
+      if (id(${unit_id}_eva_in_whole).has_state()) return id(${unit_id}_eva_in_whole).state;
+      return {};
+  - platform: template
+    name: "EVA out temperature"
+    device_id: ${unit_id}
+    unit_of_measurement: °C
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      float t = hvac_local::non_nasa().indoor(0x${address}, millis()).pipe_out;
+      if (std::isfinite(t)) return t;
+      if (id(${unit_id}_eva_out_whole).has_state()) return id(${unit_id}_eva_out_whole).state;
+      return {};
   # Never gets a value: this protocol has no capacity request per room, so extras/energy-split.yaml
   # falls back to the gap between set and room temperature.
   - platform: template

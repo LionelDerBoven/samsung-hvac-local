@@ -1,0 +1,100 @@
+// Tests for components/hvac_local/non_nasa.h. Run: esphome/test/run.sh
+#include "../../components/hvac_local/non_nasa.h"
+
+#include <array>
+#include <cstdio>
+#include <cstdlib>
+
+using hvac_local::NonNasaReader;
+using Bytes = std::vector<uint8_t>;
+
+static int failures = 0;
+
+static void check(const char *what, bool ok) {
+  std::printf("%s %s\n", ok ? "ok  " : "FAIL", what);
+  if (!ok) failures++;
+}
+
+static bool near(float a, float b) { return std::fabs(a - b) < 0.05f; }
+
+static Bytes frame(uint8_t src, uint8_t cmd, const std::array<uint8_t, 8> &data) {
+  Bytes f{0x32, src, 0x01, cmd};
+  f.insert(f.end(), data.begin(), data.end());
+  uint8_t sum = 0;
+  for (size_t i = 1; i < f.size(); i++) sum ^= f[i];
+  f.push_back(sum);
+  f.push_back(0x34);
+  return f;
+}
+
+static Bytes operator+(Bytes a, const Bytes &b) {
+  a.insert(a.end(), b.begin(), b.end());
+  return a;
+}
+
+int main() {
+  // 5.8 A at 318 V, as logged on an AJ080RCJ4EG with the compressor at 48 Hz
+  const Bytes f3 = frame(0xC8, 0xF3, {90, 64, 0, 0, 58, 159, 0, 0});
+  {
+    NonNasaReader r;
+    check("nothing seen yet", std::isnan(r.outdoor().power_w) && std::isnan(r.indoor(0, 0).room));
+    check("power: whole message", r.feed(f3, 0) && near(r.outdoor().power_w, 1844.4f));
+  }
+  {
+    NonNasaReader r;
+    bool early = false;
+    for (size_t i = 0; i + 1 < f3.size(); i++) early |= r.feed({f3[i]}, 0);
+    check("byte by byte", !early && r.feed({f3.back()}, 0) && near(r.outdoor().power_w, 1844.4f));
+  }
+  {
+    NonNasaReader r;
+    check("other messages are not power",
+          !r.feed(frame(0xC8, 0xF0, {}) + frame(0x01, 0xF3, {0, 0, 0, 0, 58, 159, 0, 0}), 0) &&
+              std::isnan(r.outdoor().power_w));
+    check("power among other messages", r.feed(frame(0x01, 0x20, {1, 2}) + f3 + frame(0xC8, 0xC0, {}), 0));
+  }
+  {
+    NonNasaReader r;
+    check("resyncs after noise with a false start", r.feed(Bytes{0x00, 0x32, 0x11} + f3, 0) || r.feed(f3, 0));
+    Bytes bad = f3;
+    bad[8] ^= 0xFF;
+    NonNasaReader q;
+    check("bad checksum rejected", !q.feed(bad, 0) && std::isnan(q.outdoor().power_w));
+    check("recovers after a bad message", q.feed(f3, 0) || q.feed(f3, 0));
+  }
+  {
+    NonNasaReader r;
+    r.feed(f3, 0);
+    check("compressor off", r.feed(frame(0xC8, 0xF3, {0, 0, 0, 0, 0, 160, 0, 0}), 0) && near(r.outdoor().power_w, 0));
+  }
+  {
+    // Logged from unit 00; message 20 showed 23, 30 and 31 °C at the same time. The checksum in
+    // the log (d6) is over destination c8.
+    const Bytes logged{0x32, 0x00, 0xC8, 0x2F, 0x00, 0xD2, 0x00, 0xE9, 0x01, 0x33, 0x01, 0x39, 0xD6, 0x34};
+    NonNasaReader r;
+    r.feed(logged + frame(0x03, 0x2F, {0x00, 0xDC, 0xFF, 0xF6, 0x01, 0x63, 0x01, 0x62}), 1000);
+    auto u = r.indoor(0x00, 1000);
+    check("indoor temperatures", near(u.room, 23.3f) && near(u.pipe_in, 30.7f) && near(u.pipe_out, 31.3f));
+    check("indoor below zero", near(r.indoor(0x03, 1000).room, -1.0f));
+    check("unknown indoor unit", std::isnan(r.indoor(0x01, 1000).room));
+    check("old values expire", near(r.indoor(0x00, 121000).room, 23.3f) && std::isnan(r.indoor(0x00, 121001).room));
+    NonNasaReader w;
+    w.feed(logged, 0xFFFFFF00u);
+    check("clock wraps around", near(w.indoor(0x00, 0x100).room, 23.3f));
+  }
+  {
+    NonNasaReader r;
+    r.feed(frame(0xC8, 0xC0, {0x8A, 0, 0x84, 0, 59, 0, 88, 53}), 0);
+    check("heating: valve on, discharge 33, condenser -2",
+          near(r.outdoor().four_way_valve, 1) && near(r.outdoor().discharge, 33) && near(r.outdoor().condenser, -2));
+    r.feed(frame(0xC8, 0xC0, {0x8A, 0, 0x04, 0, 59, 0, 200, 53}), 0);
+    check("valve off, hot discharge", near(r.outdoor().four_way_valve, 0) && near(r.outdoor().discharge, 145));
+    r.feed(frame(0xC8, 0xC1, {0, 0, 0, 0, 102, 0, 0, 0}), 0);
+    check("sump temperature", near(r.outdoor().sump, 47));
+    r.feed(frame(0xC8, 0xF1, {0, 80, 0, 170, 0, 80, 1, 0xE0}), 0);
+    const float *v = r.outdoor().expansion_valve;
+    check("expansion valves", near(v[0], 80) && near(v[1], 170) && near(v[2], 80) && near(v[3], 480));
+  }
+  std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
+  return failures ? EXIT_FAILURE : EXIT_SUCCESS;
+}

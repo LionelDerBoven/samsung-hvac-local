@@ -6,8 +6,8 @@ built from the remote packages needs no local checkout of this repository.
 - energy_split.h: power split per indoor unit, used by the lambdas of
   esphome/extras/energy-split.yaml (headers of a loaded component are included in
   every lambda).
-- non_nasa_power.h: outdoor power of non-NASA systems, used by
-  esphome/units/outdoor-non-nasa.yaml.
+- non_nasa.h: values of non-NASA systems that samsung_ac does not publish, used by
+  esphome/units/*-non-nasa.yaml.
 - web/app.js: the optional web UI. With ``web_ui: true`` it becomes the
   ``js_include`` of ``web_server``, read from this component's directory instead of
   a path relative to the user's config.

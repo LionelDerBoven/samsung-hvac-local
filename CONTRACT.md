@@ -93,10 +93,14 @@ Behaviour of the unit itself, so clients can explain it:
 | text_sensor | `Operation mode` (`operation_mode`) | | Outdoor driving mode, e.g. `OP_NORMAL`, `OP_DEICE` (NASA 0x8001, diagnostic) |
 | sensor | `Compressor frequency` (`compressor_frequency`) | Hz | Running frequency (NASA 0x8238, diagnostic) |
 | sensor | `Compressor target frequency` (`compressor_target_frequency`) | Hz | NASA 0x8237, diagnostic |
-| sensor | `Discharge temperature` (`discharge_temperature`) | °C | Compressor discharge (NASA 0x820A, diagnostic) |
+| sensor | `Discharge temperature` (`discharge_temperature`) | °C | Compressor discharge (NASA 0x820A, non-NASA message C0, diagnostic) |
 | sensor | `Condenser out temperature` (`condenser_out_temperature`) | °C | Outdoor heat exchanger outlet (NASA 0x8218, diagnostic) |
 | sensor | `Fan speed` (`fan_speed`) | rpm | Outdoor fan (NASA 0x823D, diagnostic) |
 | sensor | `Defrost cycles` (`defrost_cycles`) | | Defrost cycles seen by the bridge, cumulative (diagnostic) |
+| sensor | `Condenser temperature` (`condenser_temperature`) | °C | Middle of the outdoor heat exchanger (non-NASA only, diagnostic) |
+| sensor | `Compressor sump temperature` (`compressor_sump_temperature`) | °C | Non-NASA only, diagnostic |
+| sensor | `Expansion valve A` (`expansion_valve_a`), `Expansion valve B` (`expansion_valve_b`), `Expansion valve C` (`expansion_valve_c`), `Expansion valve D` (`expansion_valve_d`) | steps | Valve positions (non-NASA only, diagnostic) |
+| binary_sensor | `Four-way valve` (`four_way_valve`) | | On while the valve is energised for heating (non-NASA only, diagnostic) |
 
 Power and energy cover the outdoor unit. On a multi-split they are the total for all indoor
 units, so clients should show them on the outdoor unit, not divide them over indoor units.
