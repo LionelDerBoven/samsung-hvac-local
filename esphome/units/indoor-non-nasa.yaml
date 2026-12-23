@@ -36,7 +36,7 @@ samsung_ac:
         visual:
           temperature_step:
             target_temperature: 1 # whole degrees only on this protocol
-            current_temperature: 1
+            current_temperature: 0.1 # whole degrees from message 20; tenths once samsung_ac reads message 2F
       room_temperature: # whole degrees; published below with a decimal
         id: ${unit_id}_room_whole
         internal: true

@@ -47,6 +47,9 @@ samsung_ac:
       outdoor_voltage:
         id: ${unit_id}_voltage_8d
         internal: true
+      outdoor_cumulative_energy: # counted by samsung_ac from its own power figure
+        id: ${unit_id}_energy_8d
+        internal: true
       custom_sensor:
         # The component maps fields of the non-NASA F0 message to 0xF004 - 0xF008
         - name: "Compressor frequency"
