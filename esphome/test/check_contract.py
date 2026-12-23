@@ -2,7 +2,8 @@
 
 Loads esphome/test/multi-split.yaml (every package and extra) with ESPHome itself, lists
 each entity as (unit kind, domain, name) and compares that with the entity tables of
-CONTRACT.md and the role tables of homey-app/lib/contract.js.
+CONTRACT.md and the role tables of homey-app/lib/contract.js. The non-NASA packages
+(esphome/test/non-nasa.yaml) offer fewer entities: those only have to be in CONTRACT.md.
 
 Run from the repository root:  python esphome/test/check_contract.py
 """
@@ -16,6 +17,7 @@ from esphome.core import CORE
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = ROOT / "esphome" / "test" / "multi-split.yaml"
+NON_NASA_CONFIG = ROOT / "esphome" / "test" / "non-nasa.yaml"
 DOMAINS = ["climate", "sensor", "binary_sensor", "text_sensor", "switch", "button"]
 SECTIONS = {"Indoor unit": "indoor", "Outdoor unit": "outdoor", "Bridge": "bridge"}
 
@@ -110,21 +112,32 @@ def homey_entities():
     return found
 
 
-def main():
-    CORE.config_path = CONFIG
+def load_entities(path):
+    """{(unit kind, domain, name)} of a test config, None if it does not validate."""
+    CORE.reset()
+    CORE.config_path = path
     conf = esp_config.read_config({})
     if conf is None:
-        print("FAIL: the test config does not validate")
-        return 1
+        return None
     raw = bridge_entities(conf)
     kinds = unit_kinds(raw)
-    bridge = {(kinds.get(dev, "?"), domain, name) for dev, domain, name in raw}
+    return {(kinds.get(dev, "?"), domain, name) for dev, domain, name in raw}
+
+
+def main():
+    bridge = load_entities(CONFIG)
+    non_nasa = load_entities(NON_NASA_CONFIG)
+    if bridge is None or non_nasa is None:
+        print("FAIL: a test config does not validate")
+        return 1
     contract = contract_entities()
     homey = homey_entities()
 
     problems = []
     for e in sorted(bridge - contract):
         problems.append(f"bridge entity missing in CONTRACT.md: {e}")
+    for e in sorted(non_nasa - contract):
+        problems.append(f"non-NASA entity missing in CONTRACT.md: {e}")
     for e in sorted(contract - bridge):
         problems.append(f"CONTRACT.md entity the bridge does not create: {e}")
     for e in sorted(homey - contract):
@@ -132,7 +145,7 @@ def main():
     for e in sorted(homey - bridge):
         problems.append(f"Homey role the bridge does not create: {e}")
 
-    print(f"{len(bridge)} bridge entities, {len(contract)} in CONTRACT.md, {len(homey)} Homey roles")
+    print(f"{len(bridge)} bridge entities, {len(non_nasa)} non-NASA, {len(contract)} in CONTRACT.md, {len(homey)} Homey roles")
     for p in problems:
         print("FAIL:", p)
     if not problems:

@@ -1,0 +1,57 @@
+# Samsung HVAC Local: one indoor unit of an older, non-NASA system (contract v1)
+#
+# Use this instead of units/indoor.yaml when the logs list short addresses under "Discovered
+# devices" (Indoor: 00, 01, ... and Outdoor: c8). These units report less than NASA units: no
+# presets, filter counters, display light, auto clean or defrost state per room.
+#
+# Include once per indoor unit, with vars:
+#   address:   address of the indoor unit, "00" to "03" (keep the quotes)
+#   unit_id:   short id, lowercase, no spaces, e.g. living
+#   unit_name: display name of the unit (sub-device), e.g. "Living"
+#   room_temperature_offset (optional, default 0): added to the room temperature
+#
+# Also set these substitutions in your config (the protocol has no such features):
+#   cap_windfree, cap_quiet, cap_fast, cap_sleep, cap_eco, cap_longreach: "false"
+
+defaults:
+  room_temperature_offset: "0"
+
+esphome:
+  devices:
+    - id: ${unit_id}
+      name: "${unit_name}"
+      relation: via # a separate unit reached through the bridge (required since ESPHome 2026.12)
+
+samsung_ac:
+  devices:
+    - address: "${address}"
+      room_temperature_offset: ${room_temperature_offset}
+      climate:
+        id: ${unit_id}_climate
+        name: "Climate"
+        device_id: ${unit_id}
+        visual:
+          temperature_step:
+            target_temperature: 1 # whole degrees only on this protocol
+            current_temperature: 1
+      room_temperature:
+        name: "Room temperature"
+        device_id: ${unit_id}
+        on_value:
+          - lambda: id(bus_seen) = true; id(last_bus_ms) = millis();
+      indoor_eva_in_temperature:
+        name: "EVA in temperature"
+        device_id: ${unit_id}
+        entity_category: diagnostic
+      indoor_eva_out_temperature:
+        name: "EVA out temperature"
+        device_id: ${unit_id}
+        entity_category: diagnostic
+
+sensor:
+  # Never gets a value: this protocol has no capacity request per room, so extras/energy-split.yaml
+  # falls back to the gap between set and room temperature.
+  - platform: template
+    id: ${unit_id}_capacity_request
+    internal: true
+    update_interval: never
