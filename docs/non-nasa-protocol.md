@@ -38,7 +38,7 @@ log level at `DEBUG`. The decoded log (`debug_log_messages`) hides bytes the com
 | Cmd | Period | Content |
 |-----|--------|---------|
 | `20` | 1.4 s | State. Decoded by `samsung_ac`: 4 set temperature + 55, 5 room temperature + 55, 6 pipe in + 55, 7 swing (bits 7 to 3) and fan (bits 2 to 0), 8 power (bit 7) and mode, 11 pipe out + 55. *Inferred:* byte 9 bits `0x0c` are set while the unit asks for heating or cooling; bit `0x10` is the filter alarm (cleared the second "filter reset" was pressed on the remote; the wired-remote protocol linked above has the same bit in its status reply). |
-| `23` | 14 s | *Inferred:* byte 7 = fan speed in 10 rpm (matches the exact value in `1c` page 5). Byte 4 bit `0x10` = WindFree active (appeared 9 s after WindFree was switched on with the remote, gone 12 s after it was switched off; one test). Byte 4 bit `0x20` = another option of the remote's Options menu, seen for 15 s while heating; which one is not known yet. Byte 11 always `03`. |
+| `23` | 14 s | *Inferred:* byte 7 = fan speed in 10 rpm (matches the exact value in `1c` page 5). Byte 4 bit `0x10` = WindFree active (appeared 9 s after WindFree was switched on with the remote, gone 12 s after it was switched off; one test). Byte 4 bit `0x20` = Quiet; the remote's Comfort option sets the same bit and also the fan to low. Byte 4 bits `0x03` both set = Fast (the fan value in `20` is then 7, which `samsung_ac` calls Turbo). Each seen once, set with the remote while heating. Byte 11 always `03`. |
 | `24` | 14 s | Byte 9 drifts slowly between 39 and 51, falls while the room warms up and rises while it cools down. Possibly relative humidity in %: 43 to 44 on a unit at 25.7 °C in a room where a hygrometer showed 52 % (the same air at 25.7 °C has about 44 %), but idle warm units read higher than that would explain. Not confirmed; published as `Room humidity`. |
 | `25` | 14 s | Byte 8 is `03` on two units and `00` on two, changed once. Unknown. |
 | `2d` | 14 s | All zero. |
@@ -84,7 +84,7 @@ temperature, 6 set temperature (bits 4 to 0) and fan (bits 7 to 5), 7 mode, 8 po
 
 Not found on the bus:
 
-- **Display light, beep and auto clean.** Toggling them with the remote changed nothing in any message.
+- **Display light, beep, auto clean and Single user.** Toggling them with the remote changed nothing in any message (Single user: one short log).
 - **A command for WindFree, quiet or sleep.** The state of WindFree is visible (`23`), a command to
   set it is not known. The `a0` command of wired remotes (link above) has the same layout as `b0`
   and carries sleep, quiet, filter reset and blade position bits; whether `b0` accepts them is untested.

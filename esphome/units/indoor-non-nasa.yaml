@@ -157,6 +157,15 @@ binary_sensor:
       float v = hvac_local::non_nasa().indoor(0x${address}, millis()).filter_alarm;
       if (std::isfinite(v)) return v > 0;
       return {};
+  # Quiet as set with the remote (message 23); the remote's Comfort option sets it too. Read only.
+  - platform: template
+    name: "Quiet"
+    device_id: ${unit_id}
+    icon: mdi:volume-off
+    lambda: |-
+      float v = hvac_local::non_nasa().indoor(0x${address}, millis()).quiet;
+      if (std::isfinite(v)) return v > 0;
+      return {};
   # WindFree as set with the remote (message 23). Read only: no command for it is known.
   - platform: template
     name: "WindFree"

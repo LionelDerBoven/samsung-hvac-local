@@ -96,6 +96,9 @@ int main() {
     check("fan message alone gives nothing else", std::isnan(u.room) && std::isnan(u.demand));
     r.feed(frame(0x01, 0x23, {0x10, 0, 0, 0x5F, 0, 0, 0, 0x03}), 2000);
     check("WindFree on", near(r.indoor(0x01, 2000).wind_free, 1) && near(r.indoor(0x01, 2000).fan_rpm, 950));
+    check("Quiet off", near(r.indoor(0x01, 2000).quiet, 0));
+    r.feed(frame(0x01, 0x23, {0x20, 0, 0, 0x5B, 0, 0, 0, 0x03}), 2000);  // Quiet set with the remote
+    check("Quiet on", near(r.indoor(0x01, 2000).quiet, 1) && near(r.indoor(0x01, 2000).wind_free, 0));
     // Message 20 as logged: no demand (0x10), then demand (0x1C)
     r.feed(frame(0x01, 0x20, {0x47, 0x51, 0x53, 0xFD, 0x82, 0x10, 0x00, 0x55}), 3000);
     check("no demand, filter alarm", near(r.indoor(0x01, 3000).demand, 0) && near(r.indoor(0x01, 3000).filter_alarm, 1));

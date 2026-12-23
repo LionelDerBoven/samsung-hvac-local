@@ -59,6 +59,7 @@ system, not in the bridge. Every entity is optional: a client hides what is miss
 | sensor | `Fan speed` (`fan_speed`) | rpm | Indoor fan (non-NASA only, diagnostic) |
 | binary_sensor | `Demand` (`demand`) | | On while the unit asks the outdoor unit for heating or cooling (non-NASA only, diagnostic) |
 | binary_sensor | `WindFree` (`windfree`) | | On while WindFree is active, as set with the remote. Read only (non-NASA only) |
+| binary_sensor | `Quiet` (`quiet`) | | On while Quiet (or Comfort) is active, as set with the remote. Read only (non-NASA only) |
 | sensor | `Estimated power` (`estimated_power`) | W | Optional (`extras/energy-split.yaml`): this unit's share of the outdoor power. An estimate. |
 | sensor | `Estimated energy` (`estimated_energy`) | kWh | Optional: cumulative `Estimated power`, kept across bridge restarts |
 
