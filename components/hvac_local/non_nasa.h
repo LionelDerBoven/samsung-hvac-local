@@ -51,9 +51,10 @@ struct NonNasaIndoor {
 struct NonNasaOutdoor {
   float power_w = NAN;           // the best figure: measured_power_w when the unit sends it, else inverter_power_w
   float measured_power_w = NAN;  // message A5: the unit's own figure, renewed once a minute
-  float inverter_power_w = NAN;  // message F3: current x DC link voltage, about 30 % above A5 where both exist
+  float inverter_power_w = NAN;  // message F3: current x DC link voltage, about 30 % above A5 where both exist;
+                                 // current x 230 V on a unit that sends no voltage
   float current_a = NAN;
-  float voltage_v = NAN;            // DC link of the inverter
+  float voltage_v = NAN;            // DC link of the inverter, NAN on a unit that sends 0
   float capacity_request_kw = NAN;  // of all indoor units together
   float discharge = NAN;
   float condenser = NAN;
@@ -137,6 +138,7 @@ class NonNasaReader {
   static constexpr uint8_t START = 0x32, END = 0x34, OUTDOOR = 0xC8, VALVE_BOARD = 0xCC, MAX_INDOOR = 0x0F;
   static constexpr uint32_t MAX_AGE_MS = 120000, MAX_AGE_SLOW_MS = 600000;
   static constexpr float FILTER_COUNTER_FULL = 10000.0f;
+  static constexpr float MAINS_VOLTAGE = 230.0f;
 
   // When each group of values arrived; 0 = never (a message at exactly 0 ms counts as 1 ms).
   struct Received {
@@ -234,7 +236,8 @@ class NonNasaReader {
         outdoor_.condenser = degrees(11);
         return false;
       case 0xC1:
-        outdoor_.sump = degrees(8);
+        // A unit without this sensor (seen on a single split) sends ff
+        outdoor_.sump = buffer_[8] == 0xFF ? NAN : degrees(8);
         return false;
       case 0xF0:
         outdoor_.fan_rpm = buffer_[8] * 10.0f;
@@ -243,10 +246,17 @@ class NonNasaReader {
         for (size_t i = 0; i < 4; i++) outdoor_.expansion_valve[i] = word(4 + 2 * i);
         return false;
       case 0xF3:
-        // Inverter current in 0.1 A and DC link voltage in 2 V steps
+        // Inverter current in 0.1 A and DC link voltage in 2 V steps. A unit that leaves the voltage at 0
+        // (seen on a single split, also while its compressor runs) gets current x MAINS_VOLTAGE instead:
+        // on the unit that sends both, that product matches the unit's own power figure within 10 %.
         outdoor_.current_a = buffer_[8] / 10.0f;
-        outdoor_.voltage_v = buffer_[9] * 2.0f;
-        outdoor_.inverter_power_w = outdoor_.current_a * outdoor_.voltage_v;
+        if (buffer_[9] == 0) {
+          outdoor_.voltage_v = NAN;
+          outdoor_.inverter_power_w = outdoor_.current_a * MAINS_VOLTAGE;
+        } else {
+          outdoor_.voltage_v = buffer_[9] * 2.0f;
+          outdoor_.inverter_power_w = outdoor_.current_a * outdoor_.voltage_v;
+        }
         if (std::isnan(outdoor_.measured_power_w)) outdoor_.power_w = outdoor_.inverter_power_w;
         outdoor_.capacity_request_kw = buffer_[5] / 10.0f;
         return true;

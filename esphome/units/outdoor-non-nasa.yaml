@@ -7,6 +7,8 @@
 #   unit_id:   short id, e.g. outdoor
 #   unit_name: display name of the sub-device, e.g. "Outdoor unit"
 #
+#   Sensor ids are ${unit_id}_expansion_valve_a to _d and ${unit_id}_port_a_gas_pipe_temperature and so
+#   on: a single split has one valve and no port sensors, so its config can drop the rest with !remove.
 #   power_factor (optional, default 1): multiplies Power and Energy, to match a real power meter
 #
 # Power is the unit's own figure in W (message A5, renewed once a minute) where the unit sends it.
@@ -239,6 +241,7 @@ sensor:
       return {};
   - platform: template
     name: "Expansion valve A"
+    id: ${unit_id}_expansion_valve_a
     device_id: ${unit_id}
     icon: mdi:valve
     state_class: measurement
@@ -251,6 +254,7 @@ sensor:
       return {};
   - platform: template
     name: "Expansion valve B"
+    id: ${unit_id}_expansion_valve_b
     device_id: ${unit_id}
     icon: mdi:valve
     state_class: measurement
@@ -263,6 +267,7 @@ sensor:
       return {};
   - platform: template
     name: "Expansion valve C"
+    id: ${unit_id}_expansion_valve_c
     device_id: ${unit_id}
     icon: mdi:valve
     state_class: measurement
@@ -275,6 +280,7 @@ sensor:
       return {};
   - platform: template
     name: "Expansion valve D"
+    id: ${unit_id}_expansion_valve_d
     device_id: ${unit_id}
     icon: mdi:valve
     state_class: measurement
@@ -291,6 +297,7 @@ sensor:
   # heating, and only port B was matched to its indoor unit by an event.
   - platform: template
     name: "Port A gas pipe temperature"
+    id: ${unit_id}_port_a_gas_pipe_temperature
     device_id: ${unit_id}
     unit_of_measurement: °C
     device_class: temperature
@@ -304,6 +311,7 @@ sensor:
       return {};
   - platform: template
     name: "Port A liquid pipe temperature"
+    id: ${unit_id}_port_a_liquid_pipe_temperature
     device_id: ${unit_id}
     unit_of_measurement: °C
     device_class: temperature
@@ -317,6 +325,7 @@ sensor:
       return {};
   - platform: template
     name: "Port B gas pipe temperature"
+    id: ${unit_id}_port_b_gas_pipe_temperature
     device_id: ${unit_id}
     unit_of_measurement: °C
     device_class: temperature
@@ -330,6 +339,7 @@ sensor:
       return {};
   - platform: template
     name: "Port B liquid pipe temperature"
+    id: ${unit_id}_port_b_liquid_pipe_temperature
     device_id: ${unit_id}
     unit_of_measurement: °C
     device_class: temperature
@@ -343,6 +353,7 @@ sensor:
       return {};
   - platform: template
     name: "Port C gas pipe temperature"
+    id: ${unit_id}_port_c_gas_pipe_temperature
     device_id: ${unit_id}
     unit_of_measurement: °C
     device_class: temperature
@@ -356,6 +367,7 @@ sensor:
       return {};
   - platform: template
     name: "Port C liquid pipe temperature"
+    id: ${unit_id}_port_c_liquid_pipe_temperature
     device_id: ${unit_id}
     unit_of_measurement: °C
     device_class: temperature
@@ -369,6 +381,7 @@ sensor:
       return {};
   - platform: template
     name: "Port D gas pipe temperature"
+    id: ${unit_id}_port_d_gas_pipe_temperature
     device_id: ${unit_id}
     unit_of_measurement: °C
     device_class: temperature
@@ -382,6 +395,7 @@ sensor:
       return {};
   - platform: template
     name: "Port D liquid pipe temperature"
+    id: ${unit_id}_port_d_liquid_pipe_temperature
     device_id: ${unit_id}
     unit_of_measurement: °C
     device_class: temperature
