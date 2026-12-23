@@ -39,7 +39,7 @@ log level at `DEBUG`. The decoded log (`debug_log_messages`) hides bytes the com
 |-----|--------|---------|
 | `20` | 1.4 s | State. Decoded by `samsung_ac`: 4 set temperature + 55, 5 room temperature + 55, 6 pipe in + 55, 7 swing (bits 7 to 3) and fan (bits 2 to 0), 8 power (bit 7) and mode, 11 pipe out + 55. *Inferred:* byte 9 is `0x1c` while the unit asks for heating or cooling and `0x10` otherwise (bits `0x0c` = demand). |
 | `23` | 14 s | *Inferred:* byte 7 = fan speed in 10 rpm (matches the exact value in `1c` page 5). Byte 4 bit `0x10` = WindFree active (appeared 9 s after WindFree was switched on with the remote, gone 12 s after it was switched off; one test). Byte 11 always `03`. |
-| `24` | 14 s | Byte 9 drifts slowly between 39 and 51, falls while the room warms up and rises while it cools down. Possibly relative humidity in %. Not confirmed. |
+| `24` | 14 s | Byte 9 drifts slowly between 39 and 51, falls while the room warms up and rises while it cools down. Possibly relative humidity in %: 43 to 44 on a unit at 25.7 °C in a room where a hygrometer showed 52 % (the same air at 25.7 °C has about 44 %), but idle warm units read higher than that would explain. Not confirmed; published as `Room humidity`. |
 | `25` | 14 s | Byte 8 is `03` on two units and `00` on two, changed once. Unknown. |
 | `2d` | 14 s | All zero. |
 | `2f` | 14 s | *Inferred, checked against `20`:* 16-bit values in 0.1 °C: bytes 4-5 the unit's own working target (set temperature + 3 °C while heating: set 26 gives 29.0), 6-7 room temperature, 8-9 pipe in, 10-11 pipe out. |

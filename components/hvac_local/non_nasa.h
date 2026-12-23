@@ -4,6 +4,7 @@
 // decodes. This picks the rest out of the bytes received on the bus:
 //   20 (indoor unit)  whether the unit asks the outdoor unit for heating or cooling
 //   23 (indoor unit)  fan speed, WindFree active
+//   24 (indoor unit)  probably the relative humidity (not confirmed)
 //   2F (indoor unit)  room and pipe temperatures in 0.1 °C; message 20 has the same values in
 //                     whole degrees, rounded down
 //   C0 (outdoor unit) four-way valve, discharge and condenser temperature
@@ -33,6 +34,7 @@ struct NonNasaIndoor {
   float fan_rpm = NAN;
   float wind_free = NAN;  // 0 or 1
   float demand = NAN;     // 1 while the unit asks for heating or cooling, else 0
+  float humidity = NAN;   // %, probably: see docs/non-nasa-protocol.md
 };
 
 // Values of the outdoor unit, NAN = not received yet.
@@ -88,6 +90,7 @@ class NonNasaReader {
       u.wind_free = r.values.wind_free;
     }
     if (fresh(r.demand_ms, now_ms)) u.demand = r.values.demand;
+    if (fresh(r.humidity_ms, now_ms)) u.humidity = r.values.humidity;
     return u;
   }
 
@@ -99,7 +102,7 @@ class NonNasaReader {
   // When each group of values arrived; 0 = never (a message at exactly 0 ms counts as 1 ms).
   struct Received {
     NonNasaIndoor values;
-    uint32_t temperatures_ms = 0, fan_ms = 0, demand_ms = 0;
+    uint32_t temperatures_ms = 0, fan_ms = 0, demand_ms = 0, humidity_ms = 0;
   };
 
   static uint32_t stamp(uint32_t now_ms) { return now_ms ? now_ms : 1; }
@@ -122,7 +125,7 @@ class NonNasaReader {
   bool read_message(uint32_t now_ms) {
     const uint8_t src = buffer_[1], cmd = buffer_[3];
     if (src <= MAX_INDOOR) {
-      if (cmd != 0x20 && cmd != 0x23 && cmd != 0x2F) return false;
+      if (cmd != 0x20 && cmd != 0x23 && cmd != 0x24 && cmd != 0x2F) return false;
       Received &r = indoor_[src];
       if (cmd == 0x20) {
         r.values.demand = (buffer_[9] & 0x0C) ? 1.0f : 0.0f;
@@ -131,6 +134,9 @@ class NonNasaReader {
         r.values.wind_free = (buffer_[4] & 0x10) ? 1.0f : 0.0f;
         r.values.fan_rpm = buffer_[7] * 10.0f;
         r.fan_ms = stamp(now_ms);
+      } else if (cmd == 0x24) {
+        r.values.humidity = buffer_[9];
+        r.humidity_ms = stamp(now_ms);
       } else {
         // Bytes 4 and 5 hold the unit's own working target, some degrees above the set temperature
         r.values.room = tenths(6);

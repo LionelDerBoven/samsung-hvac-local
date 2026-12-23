@@ -92,6 +92,19 @@ sensor:
       if (std::isfinite(t)) return t;
       if (id(${unit_id}_eva_out_whole).has_state()) return id(${unit_id}_eva_out_whole).state;
       return {};
+  # Message 24. Behaves like the relative humidity at the unit, but that is not confirmed.
+  - platform: template
+    name: "Room humidity"
+    device_id: ${unit_id}
+    unit_of_measurement: "%"
+    device_class: humidity
+    state_class: measurement
+    accuracy_decimals: 0
+    update_interval: 15s
+    lambda: |-
+      float v = hvac_local::non_nasa().indoor(0x${address}, millis()).humidity;
+      if (std::isfinite(v)) return v;
+      return {};
   - platform: template
     name: "Fan speed"
     device_id: ${unit_id}

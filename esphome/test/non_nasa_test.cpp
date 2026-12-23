@@ -103,6 +103,8 @@ int main() {
     check("demand", near(r.indoor(0x01, 4000).demand, 1));
     check("groups expire separately",
           std::isnan(r.indoor(0x01, 123000).fan_rpm) && near(r.indoor(0x01, 123000).demand, 1));
+    r.feed(frame(0x01, 0x24, {0, 0, 0, 0, 0, 0x2B, 0, 0}), 4000);
+    check("humidity", near(r.indoor(0x01, 4000).humidity, 43) && std::isnan(r.indoor(0x00, 4000).humidity));
     r.feed(frame(0xC8, 0xF0, {0, 20, 20, 20, 0x41, 0x40, 0, 0}), 0);
     check("outdoor fan speed", near(r.outdoor().fan_rpm, 650));
   }
