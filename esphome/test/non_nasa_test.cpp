@@ -165,7 +165,7 @@ int main() {
   }
   {
     // Message 40 as logged from unit 01: heating before the compressor ran, with full capacity,
-    // near its target, and cooling with WindFree
+    // near its target, and cooling
     NonNasaReader r;
     check("no capacity request yet", std::isnan(r.indoor(0x01, 0).capacity_request_kw));
     r.feed(frame(0x01, 0x40, {0x20, 0, 0, 0, 0x60, 0x1B, 0x00, 0x40}), 1000);
@@ -176,7 +176,7 @@ int main() {
     check("still full one step lower", near(r.indoor(0x01, 2000).capacity_request_kw, 3.21f));
     r.feed(frame(0x01, 0x40, {0x20, 0, 0, 0, 0x60, 0x1B, 0x00, 0x44}), 3000);
     check("reduced near the target: 1.8 kW", near(r.indoor(0x01, 3000).capacity_request_kw, 1.80f));
-    r.feed(frame(0x01, 0x40, {0x20, 0, 0, 0, 0x60, 0x15, 0x00, 0x47}), 4000);
+    r.feed(frame(0x01, 0x40, {0x20, 0, 0, 0, 0x60, 0x15, 0x00, 0x43}), 4000);
     check("cooling capacity 2.5 kW", near(r.indoor(0x01, 4000).capacity_request_kw, 2.49f));
     check("capacity request expires", std::isnan(r.indoor(0x01, 125000).capacity_request_kw));
 

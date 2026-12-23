@@ -230,10 +230,11 @@ class NonNasaReader {
       } else if (cmd == 0x40) {
         // Byte 9: capacity of the unit in its present mode, 27 heating and 21 cooling for a unit
         // of 3.2 and 2.5 kW, less with WindFree. Low bits of byte 11: 0 while the unit gets
-        // nothing, 4 near its target (the outdoor unit then counts 9/16 of the capacity), 5 to 7 full.
+        // nothing, 4 near its target in heating (the outdoor unit then counts 9/16 of the
+        // capacity); 5 and 7 in heating and 3 in cooling are the full capacity.
         const uint8_t level = buffer_[11] & 0x07;
         const float full_kw = buffer_[9] * 19.0f / 160.0f;
-        r.values.capacity_request_kw = level == 0 ? 0.0f : level <= 4 ? full_kw * 9.0f / 16.0f : full_kw;
+        r.values.capacity_request_kw = level == 0 ? 0.0f : level == 4 ? full_kw * 9.0f / 16.0f : full_kw;
         r.capacity_ms = stamp(now_ms);
       } else if (cmd == 0x20) {
         r.values.demand = (buffer_[9] & 0x0C) ? 1.0f : 0.0f;
