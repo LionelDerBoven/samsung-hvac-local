@@ -92,7 +92,8 @@ sensor:
       if (std::isfinite(t)) return t;
       if (id(${unit_id}_eva_out_whole).has_state()) return id(${unit_id}_eva_out_whole).state;
       return {};
-  # Message 24. Behaves like the relative humidity at the unit, but that is not confirmed.
+  # Message 24: relative humidity at the unit's own sensor. Not documented by Samsung; it keeps the
+  # same water content when the sensor cools down or warms up (see docs/non-nasa-protocol.md).
   - platform: template
     name: "Room humidity"
     device_id: ${unit_id}
@@ -119,7 +120,8 @@ sensor:
       if (std::isfinite(v)) return v;
       return {};
   # Message 40: capacity the unit asks of the outdoor unit, 0 while it asks nothing. The scale is
-  # inferred: one unit heating gives the 3.2 kW that the outdoor unit reports as the total.
+  # inferred: one unit heating below its target gives the 3.2 kW that the outdoor unit reports as
+  # the total, 2.2 kW once the room is at the target and 1.8 kW just before the unit stops asking.
   # Weights the power split of extras/energy-split.yaml.
   - platform: template
     name: "Capacity request"

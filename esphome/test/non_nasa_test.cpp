@@ -33,12 +33,13 @@ static Bytes operator+(Bytes a, const Bytes &b) {
 }
 
 int main() {
-  // 5.8 A at 318 V, as logged on an AJ080RCJ4EG with the compressor at 48 Hz
+  // 5.8 A at 318 V, as logged on an AJ080RCJ4EG with the compressor at 48 Hz. The DC link of a
+  // running unit stands at 1.30 times the mains voltage: 244.6 V, so 1418.8 W
   const Bytes f3 = frame(0xC8, 0xF3, {90, 64, 0, 0, 58, 159, 0, 0});
   {
     NonNasaReader r;
     check("nothing seen yet", std::isnan(r.outdoor().power_w) && std::isnan(r.indoor(0, 0).room));
-    check("power: whole message", r.feed(f3, 0) && near(r.outdoor().power_w, 1844.4f));
+    check("power: whole message", r.feed(f3, 0) && near(r.outdoor().power_w, 1418.8f));
     check("current, voltage, capacity request", near(r.outdoor().current_a, 5.8f) && near(r.outdoor().voltage_v, 318) &&
                                                     near(r.outdoor().capacity_request_kw, 6.4f));
   }
@@ -46,7 +47,7 @@ int main() {
     NonNasaReader r;
     bool early = false;
     for (size_t i = 0; i + 1 < f3.size(); i++) early |= r.feed({f3[i]}, 0);
-    check("byte by byte", !early && r.feed({f3.back()}, 0) && near(r.outdoor().power_w, 1844.4f));
+    check("byte by byte", !early && r.feed({f3.back()}, 0) && near(r.outdoor().power_w, 1418.8f));
   }
   {
     NonNasaReader r;
@@ -73,23 +74,51 @@ int main() {
     // Logged on a single split at 47 Hz: 2.0 A and no voltage
     NonNasaReader r;
     check("F3 without voltage is a power message", r.feed(frame(0xC8, 0xF3, {0x4C, 0x1E, 0x02, 0x31, 0x14, 0, 0, 0}), 0));
-    check("F3 without voltage", near(r.outdoor().power_w, 460) && near(r.outdoor().current_a, 2.0f) &&
-                                    std::isnan(r.outdoor().voltage_v));
+    // No voltage seen yet: 230 V, and the power factor of a unit at low load (0.72)
+    check("F3 without voltage", near(r.outdoor().power_w, 331.2f) && near(r.outdoor().current_a, 2.0f) &&
+                                    std::isnan(r.outdoor().voltage_v) && std::isnan(r.outdoor().mains_voltage_v));
     r.feed(frame(0xC8, 0xF4, {0x40, 0, 0x9D, 0x03, 0, 0, 0, 0}), 0);
-    check("voltage from F4", near(r.outdoor().voltage_v, 314) && near(r.outdoor().power_w, 460));
+    check("voltage from F4", near(r.outdoor().voltage_v, 314) && near(r.outdoor().mains_voltage_v, 241.5f) &&
+                                 near(r.outdoor().power_w, 331.2f));
+    r.feed(frame(0xC8, 0xF3, {0x4C, 0x1E, 0x02, 0x31, 0x14, 0, 0, 0}), 0);
+    check("the next F3 uses the estimated mains voltage", near(r.outdoor().power_w, 347.8f));
   }
   {
-    // Logged at 41 Hz: A5 says 1510 W while F3 has 6.6 A at 306 V (2020 W)
+    // A single split against a sub-meter, with the mains at 241 to 243 V. Stopped, the DC link read
+    // 326 V. The meter showed 340 W at 1.9 A, 385 W at 2.1 A and 1039 W at 4.3 A, of which about
+    // 13 W went to a second system at rest behind the same meter.
+    NonNasaReader r;
+    r.feed(frame(0xC8, 0xF4, {0x3D, 0, 0xA3, 0, 0, 0, 0, 0}), 1000);
+    check("mains voltage of a stopped unit", near(r.outdoor().mains_voltage_v, 241.5f));
+    r.feed(frame(0xC8, 0xF3, {0x64, 0x1E, 0x01, 0x30, 0x13, 0, 0, 0}), 2000);
+    check("low load: power factor 0.72", near(r.outdoor().power_w, 330.35f));
+    r.feed(frame(0xC8, 0xF3, {0x51, 0x1E, 0x02, 0x2F, 0x15, 0, 0, 0}), 3000);
+    check("still low at 2.1 A", near(r.outdoor().power_w, 365.1f));
+    r.feed(frame(0xC8, 0xF3, {0x51, 0x1E, 0x02, 0x3A, 0x1B, 0, 0, 0}), 3500);
+    check("between: the factor rises with the current", near(r.outdoor().power_w, 573.76f));
+    r.feed(frame(0xC8, 0xF3, {0x51, 0x1E, 0x02, 0x41, 0x2B, 0, 0, 0}), 4000);
+    check("high load: power factor 1", near(r.outdoor().power_w, 1038.4f));
+    // Running, the DC link sags to 1.30 times the mains voltage and single readings scatter:
+    // each one moves the estimate by the share of five minutes that passed since the last
+    r.feed(frame(0xC8, 0xF4, {0x41, 0, 0x98, 0x04, 0, 0, 0, 0}), 34000);  // 304 V: 233.8 V, 33 s later
+    check("readings are averaged", near(r.outdoor().mains_voltage_v, 240.6f));
+    r.feed(frame(0xC8, 0xF4, {0x41, 0, 0xA2, 0x04, 0, 0, 0, 0}), 400000);  // 324 V after a long gap
+    check("a reading after a long gap replaces the estimate", near(r.outdoor().mains_voltage_v, 249.2f));
+    r.feed(frame(0xC8, 0xF4, {0x41, 0, 0x20, 0x04, 0, 0, 0, 0}), 401000);  // 64 V: not a DC link voltage
+    check("an impossible voltage is not used", near(r.outdoor().mains_voltage_v, 249.2f));
+  }
+  {
+    // Logged at 41 Hz: A5 says 1510 W while F3 has 6.6 A at 306 V: 235.4 V mains, so 1553.5 W
     NonNasaReader r;
     const Bytes later_f3 = frame(0xC8, 0xF3, {0x38, 0x20, 0x04, 0x80, 0x42, 0x99, 0x0A, 0x00});
     r.feed(later_f3, 0);
-    check("F3 alone", near(r.outdoor().power_w, 2019.6f) && std::isnan(r.outdoor().measured_power_w));
+    check("F3 alone", near(r.outdoor().power_w, 1553.5f) && std::isnan(r.outdoor().measured_power_w));
     check("A5 is a power message", r.feed(frame(0xC8, 0xA5, {0xFF, 0xFF, 0xFF, 0xFF, 0x05, 0xE6, 0, 0}), 0));
     r.feed(frame(0xC8, 0xF4, {0x40, 0, 0x50, 0, 0, 0, 0, 0}), 0);
     check("F4 does not replace the voltage of F3", near(r.outdoor().voltage_v, 306));
     check("A5 wins", near(r.outdoor().power_w, 1510) && near(r.outdoor().measured_power_w, 1510));
     r.feed(later_f3, 0);
-    check("A5 keeps winning", near(r.outdoor().power_w, 1510) && near(r.outdoor().inverter_power_w, 2019.6f));
+    check("A5 keeps winning", near(r.outdoor().power_w, 1510) && near(r.outdoor().inverter_power_w, 1553.5f));
   }
   {
     // Logged from unit 00; message 20 showed 23, 30 and 31 °C at the same time. The checksum in
@@ -139,7 +168,7 @@ int main() {
   }
   {
     // Message 40 as logged from unit 01: heating before the compressor ran, with full capacity,
-    // near its target, and cooling with WindFree
+    // near its target, and cooling
     NonNasaReader r;
     check("no capacity request yet", std::isnan(r.indoor(0x01, 0).capacity_request_kw));
     r.feed(frame(0x01, 0x40, {0x20, 0, 0, 0, 0x60, 0x1B, 0x00, 0x40}), 1000);
@@ -147,10 +176,10 @@ int main() {
     r.feed(frame(0x01, 0x40, {0x20, 0, 0, 0, 0x60, 0x1B, 0x00, 0x47}), 2000);
     check("full heating capacity 3.2 kW", near(r.indoor(0x01, 2000).capacity_request_kw, 3.21f));
     r.feed(frame(0x01, 0x40, {0x20, 0, 0, 0, 0x60, 0x1B, 0x00, 0x45}), 2000);
-    check("still full one step lower", near(r.indoor(0x01, 2000).capacity_request_kw, 3.21f));
+    check("11/16 up to 1.5 K above the target: 2.2 kW", near(r.indoor(0x01, 2000).capacity_request_kw, 2.20f));
     r.feed(frame(0x01, 0x40, {0x20, 0, 0, 0, 0x60, 0x1B, 0x00, 0x44}), 3000);
     check("reduced near the target: 1.8 kW", near(r.indoor(0x01, 3000).capacity_request_kw, 1.80f));
-    r.feed(frame(0x01, 0x40, {0x20, 0, 0, 0, 0x60, 0x15, 0x00, 0x47}), 4000);
+    r.feed(frame(0x01, 0x40, {0x20, 0, 0, 0, 0x60, 0x15, 0x00, 0x43}), 4000);
     check("cooling capacity 2.5 kW", near(r.indoor(0x01, 4000).capacity_request_kw, 2.49f));
     check("capacity request expires", std::isnan(r.indoor(0x01, 125000).capacity_request_kw));
 

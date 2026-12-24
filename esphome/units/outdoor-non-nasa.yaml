@@ -12,9 +12,12 @@
 #   power_factor (optional, default 1): multiplies Power and Energy, to match a real power meter
 #
 # Power is the unit's own figure in W (message A5, renewed once a minute) where the unit sends it.
-# Otherwise it is the compressor inverter only (current x DC link voltage, message F3, or message 8D on
-# units that send that); fans and electronics are not included. There is no energy counter in the
-# AC: the bridge counts Energy from Power and keeps it across restarts.
+# Otherwise it is an estimate: the input current (message F3) x the mains voltage, which is itself
+# estimated from the DC link voltage, x a power factor of 0.72 up to 2.3 A and 1 from 3.0 A (checked
+# against a sub-meter on one single split; see components/hvac_local/non_nasa.h). Units that send
+# message 8D with their power use that. The consumption at rest (about 15 W per system) is not
+# counted. The bridge counts Energy from Power and keeps it across restarts. (A single split counts
+# its own energy since it was switched on, in steps of 0.1 kWh, message C5; that is not used here.)
 
 defaults:
   power_factor: "1"
@@ -145,7 +148,8 @@ sensor:
     entity_category: diagnostic
     update_interval: 60s
     lambda: return id(${unit_id}_defrost_cycles);
-  # Diagnostics from messages F3, C0, C1 and F1. Current and voltage are those of the inverter (DC).
+  # Diagnostics from messages F3, C0, C1 and F1. Current is the input current of the unit, Voltage the
+  # DC link of its inverter, Mains voltage an estimate from that (averaged over about five minutes).
   - platform: template
     name: "Current"
     device_id: ${unit_id}
@@ -173,6 +177,19 @@ sensor:
       float v = hvac_local::non_nasa().outdoor().voltage_v;
       if (std::isfinite(v)) return v;
       if (id(${unit_id}_voltage_8d).has_state()) return id(${unit_id}_voltage_8d).state;
+      return {};
+  - platform: template
+    name: "Mains voltage"
+    device_id: ${unit_id}
+    unit_of_measurement: V
+    device_class: voltage
+    accuracy_decimals: 0
+    state_class: measurement
+    entity_category: diagnostic
+    update_interval: 60s
+    lambda: |-
+      float v = hvac_local::non_nasa().outdoor().mains_voltage_v;
+      if (std::isfinite(v)) return v;
       return {};
   - platform: template
     name: "Total capacity request"

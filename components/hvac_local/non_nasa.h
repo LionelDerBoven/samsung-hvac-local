@@ -5,7 +5,7 @@
 //   1C (indoor unit)  filter counter (page 2 of the message), error history (pages 7 and 8)
 //   20 (indoor unit)  whether the unit asks the outdoor unit for heating or cooling, filter alarm
 //   23 (indoor unit)  fan speed, WindFree and Quiet active
-//   24 (indoor unit)  probably the relative humidity (not confirmed)
+//   24 (indoor unit)  relative humidity at the unit
 //   2F (indoor unit)  room and pipe temperatures in 0.1 °C; message 20 has the same values in
 //                     whole degrees, rounded down
 //   40 (indoor unit)  capacity the unit requests from the outdoor unit
@@ -15,9 +15,11 @@
 //   F0 (outdoor unit) fan speed
 //   F1 (outdoor unit) positions of the four expansion valves
 //   16 to 18 (second board of the outdoor unit) gas and liquid pipe temperature of each port
-//   F3 (outdoor unit) inverter current and voltage, for units that never send the power message
-//   F4 (outdoor unit) the voltage, on a unit that leaves it out of F3
+//   F3 (outdoor unit) input current and DC link voltage, for units that never send the power message
 //                     8D, and the capacity requested by all indoor units
+//   F4 (outdoor unit) the DC link voltage, on a unit that leaves it out of F3
+// The mains voltage is estimated from the DC link voltage, and the power of a unit without its own
+// figure from the current, that voltage and a power factor (see estimated_power below).
 // None of this is documented by Samsung: the layouts were worked out from logs of an AJ080RCJ4EG
 // with four AR09RXWXCWKNEU, see docs/non-nasa-protocol.md. Used by esphome/units/*-non-nasa.yaml; tested by
 // esphome/test/non_nasa_test.cpp.
@@ -44,7 +46,7 @@ struct NonNasaIndoor {
   float demand = NAN;     // 1 while the unit asks for heating or cooling, else 0
   float filter_alarm = NAN;  // 0 or 1
   float filter_use = NAN;    // % of the run time after which the unit raises the filter alarm
-  float humidity = NAN;   // %, probably: see docs/non-nasa-protocol.md
+  float humidity = NAN;   // % at the unit's own sensor, see docs/non-nasa-protocol.md
   float capacity_request_kw = NAN;  // what the unit asks of the outdoor unit, 0 while it asks nothing
 };
 
@@ -52,10 +54,10 @@ struct NonNasaIndoor {
 struct NonNasaOutdoor {
   float power_w = NAN;           // the best figure: measured_power_w when the unit sends it, else inverter_power_w
   float measured_power_w = NAN;  // message A5: the unit's own figure, renewed once a minute
-  float inverter_power_w = NAN;  // message F3: current x DC link voltage, about 30 % above A5 where both exist;
-                                 // current x 230 V on a unit that sends no voltage
-  float current_a = NAN;
+  float inverter_power_w = NAN;  // an estimate from message F3: current x mains voltage x power factor
+  float current_a = NAN;            // input current of the unit (true RMS, as far as a sub-meter test shows)
   float voltage_v = NAN;            // DC link of the inverter: message F3, or F4 on a unit whose F3 has 0
+  float mains_voltage_v = NAN;      // estimated from the DC link voltage, averaged over about five minutes
   float capacity_request_kw = NAN;  // of all indoor units together
   float discharge = NAN;
   float condenser = NAN;
@@ -139,7 +141,22 @@ class NonNasaReader {
   static constexpr uint8_t START = 0x32, END = 0x34, OUTDOOR = 0xC8, VALVE_BOARD = 0xCC, MAX_INDOOR = 0x0F;
   static constexpr uint32_t MAX_AGE_MS = 120000, MAX_AGE_SLOW_MS = 600000;
   static constexpr float FILTER_COUNTER_FULL = 10000.0f;
-  static constexpr float MAINS_VOLTAGE = 230.0f;
+  static constexpr float MAINS_VOLTAGE = 230.0f;  // until the DC link voltage has been seen
+  // Measured on two units against a sub-meter at 241 to 243 V: the DC link stood at 1.35 times the
+  // mains voltage while the compressor was stopped and at 1.30 times while it ran. Single readings
+  // under load are 3 % off either way (ripple), hence the average over about five minutes, which
+  // kept the estimate within 0.5 % of the meter.
+  static constexpr float DC_PER_MAINS_STOPPED = 1.35f, DC_PER_MAINS_RUNNING = 1.30f;
+  static constexpr float RUNNING_ABOVE_A = 0.5f, MAINS_AVERAGE_MS = 300000.0f;
+  static constexpr float DC_MIN_V = 200.0f, DC_MAX_V = 420.0f;
+  // At low load the units do not correct their power factor. A single split that ran eleven hours
+  // at 2.2 A counted 0.68 of current x voltage with its own energy counter (message C5); the
+  // sub-meter, which also sees the indoor unit, showed 0.74 and 0.76 at 1.9 and 2.1 A, and with
+  // 0.72 the estimate of that night came within 1 % of it. From 3.0 A up the meter showed 0.98 to
+  // 1.02. Where the correction sets in between is not measured (thirteen minutes at 2.0 to 2.8 A
+  // allow anything from 0.75 to 1), so a straight line is used there; on the multi split it showed
+  // as the current falling from 2.7 to 2.3 A while the compressor sped up.
+  static constexpr float POWER_FACTOR_LOW = 0.72f, LOW_BELOW_A = 2.3f, FULL_ABOVE_A = 3.0f;
 
   // When each group of values arrived; 0 = never (a message at exactly 0 ms counts as 1 ms).
   struct Received {
@@ -150,6 +167,33 @@ class NonNasaReader {
   };
 
   static uint32_t stamp(uint32_t now_ms) { return now_ms ? now_ms : 1; }
+
+  // Takes one reading of the DC link voltage into the estimate of the mains voltage
+  void dc_link_reading(float dc_v, uint32_t now_ms) {
+    outdoor_.voltage_v = dc_v;
+    if (dc_v < DC_MIN_V || dc_v > DC_MAX_V) return;
+    const bool running = outdoor_.current_a >= RUNNING_ABOVE_A;  // false while the current is unknown
+    const float mains = dc_v / (running ? DC_PER_MAINS_RUNNING : DC_PER_MAINS_STOPPED);
+    if (std::isnan(outdoor_.mains_voltage_v)) {
+      outdoor_.mains_voltage_v = mains;
+    } else {
+      const float share = (now_ms - mains_ms_) / MAINS_AVERAGE_MS;
+      outdoor_.mains_voltage_v += (share < 1.0f ? share : 1.0f) * (mains - outdoor_.mains_voltage_v);
+    }
+    mains_ms_ = now_ms;
+  }
+
+  // Input power of a unit that does not report it: current x mains voltage x power factor
+  float estimated_power(float current_a) const {
+    const float mains = std::isnan(outdoor_.mains_voltage_v) ? MAINS_VOLTAGE : outdoor_.mains_voltage_v;
+    float factor = 1.0f;
+    if (current_a <= LOW_BELOW_A) {
+      factor = POWER_FACTOR_LOW;
+    } else if (current_a < FULL_ABOVE_A) {
+      factor = POWER_FACTOR_LOW + (1.0f - POWER_FACTOR_LOW) * (current_a - LOW_BELOW_A) / (FULL_ABOVE_A - LOW_BELOW_A);
+    }
+    return current_a * mains * factor;
+  }
   static bool fresh(uint32_t received_ms, uint32_t now_ms, uint32_t max_age_ms = MAX_AGE_MS) {
     return received_ms != 0 && now_ms - received_ms <= max_age_ms;
   }
@@ -189,10 +233,13 @@ class NonNasaReader {
       } else if (cmd == 0x40) {
         // Byte 9: capacity of the unit in its present mode, 27 heating and 21 cooling for a unit
         // of 3.2 and 2.5 kW, less with WindFree. Low bits of byte 11: 0 while the unit gets
-        // nothing, 4 near its target (the outdoor unit then counts 9/16 of the capacity), 5 to 7 full.
+        // nothing; in heating 7 below its target, 5 up to 1.5 K above it and 4 from there to
+        // 1.8 K above it, for which the outdoor unit counts all, 11/16 and 9/16 of the capacity
+        // (32, 22 and 18 in its total, message F3); 3 in cooling is the full capacity.
         const uint8_t level = buffer_[11] & 0x07;
         const float full_kw = buffer_[9] * 19.0f / 160.0f;
-        r.values.capacity_request_kw = level == 0 ? 0.0f : level <= 4 ? full_kw * 9.0f / 16.0f : full_kw;
+        const float share = level == 0 ? 0.0f : level == 4 ? 9.0f / 16.0f : level == 5 ? 11.0f / 16.0f : 1.0f;
+        r.values.capacity_request_kw = full_kw * share;
         r.capacity_ms = stamp(now_ms);
       } else if (cmd == 0x20) {
         r.values.demand = (buffer_[9] & 0x0C) ? 1.0f : 0.0f;
@@ -248,21 +295,15 @@ class NonNasaReader {
         return false;
       case 0xF4:
         // Only seen on a single split, which sends no voltage in F3: DC link voltage in 2 V steps
-        if (!f3_has_voltage_) outdoor_.voltage_v = buffer_[6] * 2.0f;
+        if (!f3_has_voltage_) dc_link_reading(buffer_[6] * 2.0f, now_ms);
         return false;
       case 0xF3:
-        // Inverter current in 0.1 A and DC link voltage in 2 V steps. A unit that leaves the voltage at 0
-        // (seen on a single split, also while its compressor runs) gets current x MAINS_VOLTAGE instead:
-        // on the unit that sends both, that product matches the unit's own power figure within 10 %.
+        // Input current in 0.1 A and DC link voltage in 2 V steps. A unit that leaves the voltage at 0
+        // (seen on a single split, also while its compressor runs) sends it in message F4.
         outdoor_.current_a = buffer_[8] / 10.0f;
-        if (buffer_[9] == 0) {
-          f3_has_voltage_ = false;  // the voltage then comes from message F4
-          outdoor_.inverter_power_w = outdoor_.current_a * MAINS_VOLTAGE;
-        } else {
-          f3_has_voltage_ = true;
-          outdoor_.voltage_v = buffer_[9] * 2.0f;
-          outdoor_.inverter_power_w = outdoor_.current_a * outdoor_.voltage_v;
-        }
+        f3_has_voltage_ = buffer_[9] != 0;
+        if (f3_has_voltage_) dc_link_reading(buffer_[9] * 2.0f, now_ms);
+        outdoor_.inverter_power_w = estimated_power(outdoor_.current_a);
         if (std::isnan(outdoor_.measured_power_w)) outdoor_.power_w = outdoor_.inverter_power_w;
         outdoor_.capacity_request_kw = buffer_[5] / 10.0f;
         return true;
@@ -275,6 +316,7 @@ class NonNasaReader {
   std::map<uint8_t, Received> indoor_;
   NonNasaOutdoor outdoor_;
   bool f3_has_voltage_ = false;
+  uint32_t mains_ms_ = 0;
 };
 
 inline NonNasaReader &non_nasa() {
