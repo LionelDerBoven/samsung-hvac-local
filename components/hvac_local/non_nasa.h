@@ -153,10 +153,11 @@ class NonNasaReader {
   // at 2.2 A counted 0.68 of current x voltage with its own energy counter (message C5); the
   // sub-meter, which also sees the indoor unit, showed 0.74 and 0.76 at 1.9 and 2.1 A, and with
   // 0.72 the estimate of that night came within 1 % of it. From 3.0 A up the meter showed 0.98 to
-  // 1.02. Where the correction sets in between is not measured (thirteen minutes at 2.0 to 2.8 A
-  // allow anything from 0.75 to 1), so a straight line is used there; on the multi split it showed
-  // as the current falling from 2.7 to 2.3 A while the compressor sped up.
-  static constexpr float POWER_FACTOR_LOW = 0.72f, LOW_BELOW_A = 2.3f, FULL_ABOVE_A = 3.0f;
+  // 1.02. Between, neither unit gave a steady reading; another user's single split, against a
+  // whole-house meter, gave 0.80 at 2.3 A, so the straight line starts at 2.2 A and ends at 2.8 A
+  // (0.77 at 2.3 A). On the multi split the change showed as the current falling from 2.7 to
+  // 2.3 A while the compressor sped up.
+  static constexpr float POWER_FACTOR_LOW = 0.72f, LOW_BELOW_A = 2.2f, FULL_ABOVE_A = 2.8f;
 
   // When each group of values arrived; 0 = never (a message at exactly 0 ms counts as 1 ms).
   struct Received {

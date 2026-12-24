@@ -95,7 +95,7 @@ int main() {
     r.feed(frame(0xC8, 0xF3, {0x51, 0x1E, 0x02, 0x2F, 0x15, 0, 0, 0}), 3000);
     check("still low at 2.1 A", near(r.outdoor().power_w, 365.1f));
     r.feed(frame(0xC8, 0xF3, {0x51, 0x1E, 0x02, 0x3A, 0x1B, 0, 0, 0}), 3500);
-    check("between: the factor rises with the current", near(r.outdoor().power_w, 573.76f));
+    check("between: the factor rises with the current", near(r.outdoor().power_w, 621.57f));
     r.feed(frame(0xC8, 0xF3, {0x51, 0x1E, 0x02, 0x41, 0x2B, 0, 0, 0}), 4000);
     check("high load: power factor 1", near(r.outdoor().power_w, 1038.4f));
     // Running, the DC link sags to 1.30 times the mains voltage and single readings scatter:
