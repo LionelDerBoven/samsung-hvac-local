@@ -265,10 +265,12 @@ its counter, and three more readings followed in the morning. The mains voltage 
   while the compressor sped up and the DC link rose by 5 V at that moment. Not confirmed with a
   true RMS meter.
 - **Power without `a5`.** Current times mains voltage was within 2.5 % of the meter from 3.0 to
-  4.3 A (eleven readings on the first day, two on the second). The bridge multiplies by 0.72 up to 2.3 A and by a factor that rises to 1 at 3.0 A.
-  Where between those the correction really sets in was not measured: the only run at 2.0 to
-  2.8 A lasted thirteen minutes and allows anything from 0.75 to 1. Replayed over the logs, this
-  estimate counts 4.58 kWh for the single split in the night (its own counter: 4.37 kWh; the
+  4.3 A (eleven readings on the first day, two on the second). The bridge multiplies by 0.72 up to 2.2 A and by a factor that rises to 1 at 2.8 A.
+  Where between those the correction really sets in was not measured here: the only run at 2.0 to
+  2.8 A lasted thirteen minutes and allows anything from 0.75 to 1. Another user's single split
+  gave 0.80 at a steady 2.3 A against a whole-house meter (441 W for 554 VA), which is why the
+  line starts at 2.2 A (it gives 0.77 there). Replayed over the logs, this
+  estimate counts 4.60 kWh for the single split in the night (its own counter: 4.37 kWh; the
   factor 0.75 up to 2.0 A that the bridge used before: 5.33 kWh) and 1.16 kWh for the test of the
   first day (meter: 1.2 kWh for both systems).
 - **`a5`** lags by up to a minute, so it cannot be compared with single meter readings while the
