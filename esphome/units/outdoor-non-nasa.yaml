@@ -13,11 +13,11 @@
 #
 # Power is the unit's own figure in W (message A5, renewed once a minute) where the unit sends it.
 # Otherwise it is an estimate: the input current (message F3) x the mains voltage, which is itself
-# estimated from the DC link voltage, x a power factor of 0.75 at low load and 1 above 2.5 A (checked
+# estimated from the DC link voltage, x a power factor of 0.72 up to 2.3 A and 1 from 3.0 A (checked
 # against a sub-meter on one single split; see components/hvac_local/non_nasa.h). Units that send
 # message 8D with their power use that. The consumption at rest (about 15 W per system) is not
-# counted. There is no energy counter in the AC: the bridge counts Energy from Power and keeps it
-# across restarts.
+# counted. The bridge counts Energy from Power and keeps it across restarts. (A single split counts
+# its own energy since it was switched on, in steps of 0.1 kWh, message C5; that is not used here.)
 
 defaults:
   power_factor: "1"

@@ -5,7 +5,7 @@
 //   1C (indoor unit)  filter counter (page 2 of the message), error history (pages 7 and 8)
 //   20 (indoor unit)  whether the unit asks the outdoor unit for heating or cooling, filter alarm
 //   23 (indoor unit)  fan speed, WindFree and Quiet active
-//   24 (indoor unit)  probably the relative humidity (not confirmed)
+//   24 (indoor unit)  relative humidity at the unit
 //   2F (indoor unit)  room and pipe temperatures in 0.1 °C; message 20 has the same values in
 //                     whole degrees, rounded down
 //   40 (indoor unit)  capacity the unit requests from the outdoor unit
@@ -46,7 +46,7 @@ struct NonNasaIndoor {
   float demand = NAN;     // 1 while the unit asks for heating or cooling, else 0
   float filter_alarm = NAN;  // 0 or 1
   float filter_use = NAN;    // % of the run time after which the unit raises the filter alarm
-  float humidity = NAN;   // %, probably: see docs/non-nasa-protocol.md
+  float humidity = NAN;   // % at the unit's own sensor, see docs/non-nasa-protocol.md
   float capacity_request_kw = NAN;  // what the unit asks of the outdoor unit, 0 while it asks nothing
 };
 
@@ -149,11 +149,14 @@ class NonNasaReader {
   static constexpr float DC_PER_MAINS_STOPPED = 1.35f, DC_PER_MAINS_RUNNING = 1.30f;
   static constexpr float RUNNING_ABOVE_A = 0.5f, MAINS_AVERAGE_MS = 300000.0f;
   static constexpr float DC_MIN_V = 200.0f, DC_MAX_V = 420.0f;
-  // At low load the units do not correct their power factor: the sub-meter showed 0.74 and 0.76 of
-  // current x voltage at 1.9 and 2.1 A, and 0.98 to 1.02 from 3.0 A up. Where the correction sets in
-  // between those is not measured; on the multi split it showed as the current falling from 2.7 to
-  // 2.3 A while the compressor sped up.
-  static constexpr float POWER_FACTOR_LOW = 0.75f, LOW_BELOW_A = 2.0f, FULL_ABOVE_A = 2.5f;
+  // At low load the units do not correct their power factor. A single split that ran eleven hours
+  // at 2.2 A counted 0.68 of current x voltage with its own energy counter (message C5); the
+  // sub-meter, which also sees the indoor unit, showed 0.74 and 0.76 at 1.9 and 2.1 A, and with
+  // 0.72 the estimate of that night came within 1 % of it. From 3.0 A up the meter showed 0.98 to
+  // 1.02. Where the correction sets in between is not measured (thirteen minutes at 2.0 to 2.8 A
+  // allow anything from 0.75 to 1), so a straight line is used there; on the multi split it showed
+  // as the current falling from 2.7 to 2.3 A while the compressor sped up.
+  static constexpr float POWER_FACTOR_LOW = 0.72f, LOW_BELOW_A = 2.3f, FULL_ABOVE_A = 3.0f;
 
   // When each group of values arrived; 0 = never (a message at exactly 0 ms counts as 1 ms).
   struct Received {
@@ -230,11 +233,13 @@ class NonNasaReader {
       } else if (cmd == 0x40) {
         // Byte 9: capacity of the unit in its present mode, 27 heating and 21 cooling for a unit
         // of 3.2 and 2.5 kW, less with WindFree. Low bits of byte 11: 0 while the unit gets
-        // nothing, 4 near its target in heating (the outdoor unit then counts 9/16 of the
-        // capacity); 5 and 7 in heating and 3 in cooling are the full capacity.
+        // nothing; in heating 7 below its target, 5 up to 1.5 K above it and 4 from there to
+        // 1.8 K above it, for which the outdoor unit counts all, 11/16 and 9/16 of the capacity
+        // (32, 22 and 18 in its total, message F3); 3 in cooling is the full capacity.
         const uint8_t level = buffer_[11] & 0x07;
         const float full_kw = buffer_[9] * 19.0f / 160.0f;
-        r.values.capacity_request_kw = level == 0 ? 0.0f : level == 4 ? full_kw * 9.0f / 16.0f : full_kw;
+        const float share = level == 0 ? 0.0f : level == 4 ? 9.0f / 16.0f : level == 5 ? 11.0f / 16.0f : 1.0f;
+        r.values.capacity_request_kw = full_kw * share;
         r.capacity_ms = stamp(now_ms);
       } else if (cmd == 0x20) {
         r.values.demand = (buffer_[9] & 0x0C) ? 1.0f : 0.0f;
