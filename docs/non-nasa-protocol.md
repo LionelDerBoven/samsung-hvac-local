@@ -127,9 +127,11 @@ these differences. All of it is inferred from those logs.
   (44 falling to 36 while the pipes cooled from 37 to 29 °C, 31 with the pipes at 25 °C). Probably the discharge temperature the unit aims at, here without the offset of 55 (see
   [Open questions](#open-questions)).
 - The compressor never ran between 48 and 54 Hz. With the order in `f0` byte 5 at 48 to 52 the
-  target and the speed stayed at 47 (1938 messages, seven hours of one night, the order creeping
-  from 48 to 52 while the room fell 1.5 K below the working target); when the order reached 55 the
-  speed went from 47 to 55 in one step, and orders up to 47 and from 55 up were followed exactly.
+  target and the speed stayed at 47 (1938 messages, nearly seven hours of one night: the order was
+  48 with the room 0.5 K below the working target, 49 at 1.5 K below it and 50 to 52 at 3 to
+  3.5 K below it, so the room cooled slowly while the unit stayed at 47 Hz); when the order
+  reached 55 the speed went from 47 to 55 in one step, and orders up to 47 and from 55 up were
+  followed exactly.
   The order is renewed every 62 s (every fifth message). `f4` byte 7 (below) behaves differently
   on the two sides of that band, so the compressor drive seems to change its way of working
   there.
