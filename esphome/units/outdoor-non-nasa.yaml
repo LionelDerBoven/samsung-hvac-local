@@ -16,8 +16,11 @@
 # estimated from the DC link voltage, x a power factor of 0.72 up to 2.2 A and 1 from 2.8 A (checked
 # against a sub-meter on one single split and by another user on a second; see components/hvac_local/non_nasa.h). Units that send
 # message 8D with their power use that. The consumption at rest (about 15 W per system) is not
-# counted. The bridge counts Energy from Power and keeps it across restarts. (A single split counts
-# its own energy since it was switched on, in steps of 0.1 kWh, message C5; that is not used here.)
+# counted. The bridge counts Energy from Power and keeps it across restarts. A single split counts
+# its own energy since it was switched on, in steps of 0.1 kWh (message C5): once that counter has
+# been seen to rise, Energy is set to it at each step and follows Power only between the steps, so
+# an error of the estimate does not add up (see components/hvac_local/energy_counter.h). Power itself
+# stays the estimate, and power_factor then no longer changes Energy.
 
 defaults:
   power_factor: "1"
@@ -107,6 +110,12 @@ globals:
   - id: ${unit_id}_in_defrost
     type: bool
     initial_value: "false"
+  # Energy in kWh, kept across restarts; below 0 = not set yet (then it starts from what the
+  # integration below has kept, which was Energy itself in earlier versions)
+  - id: ${unit_id}_energy_kwh
+    type: double
+    restore_value: true
+    initial_value: "-1"
 
 sensor:
   - platform: template
@@ -123,19 +132,33 @@ sensor:
       - throttle_average: 10s # reported every 2 to 3 s
     on_value:
       - lambda: id(hvac_outdoor_power_w) = x;
+  # Power integrated over time, in kWh: the source of Energy below
   - platform: integration
-    name: "Energy"
-    device_id: ${unit_id}
+    id: ${unit_id}_energy_integrated
+    internal: true
     sensor: ${unit_id}_power
     time_unit: h
     integration_method: left
     restore: true
     unit_of_measurement: kWh
-    device_class: energy
-    state_class: total_increasing
     accuracy_decimals: 3
     filters:
       - multiply: 0.001
+  - platform: template
+    name: "Energy"
+    device_id: ${unit_id}
+    unit_of_measurement: kWh
+    device_class: energy
+    state_class: total_increasing
+    accuracy_decimals: 3
+    update_interval: 60s
+    lambda: |-
+      static hvac_local::CounterEnergy energy;
+      const float integrated = id(${unit_id}_energy_integrated).state;
+      if (!std::isfinite(integrated)) return {};
+      if (id(${unit_id}_energy_kwh) < 0) id(${unit_id}_energy_kwh) = integrated;
+      id(${unit_id}_energy_kwh) += energy.advance(integrated, hvac_local::non_nasa().outdoor().energy_counter_kwh);
+      return static_cast<float>(id(${unit_id}_energy_kwh));
   # Defrost cycles seen by this bridge (kept across restarts). Many cycles per day in mild,
   # humid weather are normal; a sudden rise can point at a dirty coil or low refrigerant.
   - platform: template

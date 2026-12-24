@@ -137,8 +137,9 @@ sensor:
       float v = hvac_local::non_nasa().indoor(0x${address}, millis()).capacity_request_kw;
       if (std::isfinite(v)) return v;
       return {};
-  # Message 1C, page 2: the unit's filter counter. It stops at 10000, where the filter alarm comes
-  # on, and a filter reset on the remote sets it to 0.
+  # Message 1C, page 2: the unit's filter counter. It rises by 5 for every 30 minutes that the unit
+  # is on and stops at 10000 (1000 hours), where the filter alarm comes on; a filter reset on the
+  # remote sets it to 0. So 1 % is 10 hours of running.
   - platform: template
     name: "Filter usage"
     device_id: ${unit_id}

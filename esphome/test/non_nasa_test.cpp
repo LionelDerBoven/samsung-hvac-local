@@ -231,5 +231,11 @@ int main() {
     check("expansion valves", near(v[0], 80) && near(v[1], 170) && near(v[2], 80) && near(v[3], 480));
   }
   std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
+  {
+    // The energy counter of a single split: 4.5 kWh, as shown by the remote's Usage with the byte at 45
+    NonNasaReader r;
+    check("energy counter: none yet", std::isnan(r.outdoor().energy_counter_kwh));
+    check("energy counter", !r.feed(frame(0xC8, 0xC5, {0, 0, 45}), 0) && near(r.outdoor().energy_counter_kwh, 4.5f));
+  }
   return failures ? EXIT_FAILURE : EXIT_SUCCESS;
 }

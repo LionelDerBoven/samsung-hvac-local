@@ -18,6 +18,7 @@
 //   F3 (outdoor unit) input current and DC link voltage, for units that never send the power message
 //                     8D, and the capacity requested by all indoor units
 //   F4 (outdoor unit) the DC link voltage, on a unit that leaves it out of F3
+//   C5 (outdoor unit) the unit's own energy counter, on a single split (see energy_counter.h)
 // The mains voltage is estimated from the DC link voltage, and the power of a unit without its own
 // figure from the current, that voltage and a power factor (see estimated_power below).
 // None of this is documented by Samsung: the layouts were worked out from logs of an AJ080RCJ4EG
@@ -59,6 +60,7 @@ struct NonNasaOutdoor {
   float voltage_v = NAN;            // DC link of the inverter: message F3, or F4 on a unit whose F3 has 0
   float mains_voltage_v = NAN;      // estimated from the DC link voltage, averaged over about five minutes
   float capacity_request_kw = NAN;  // of all indoor units together
+  float energy_counter_kwh = NAN;   // message C5: used since the unit was switched on, in steps of 0.1 kWh
   float discharge = NAN;
   float condenser = NAN;
   float sump = NAN;
@@ -283,6 +285,10 @@ class NonNasaReader {
         outdoor_.four_way_valve = (buffer_[6] & 0x80) ? 1.0f : 0.0f;
         outdoor_.discharge = degrees(10);
         outdoor_.condenser = degrees(11);
+        return false;
+      case 0xC5:
+        // A single split counts here; a multi split sends the message with a 0 that never moves
+        outdoor_.energy_counter_kwh = buffer_[6] / 10.0f;
         return false;
       case 0xC1:
         // A unit without this sensor (seen on a single split) sends ff
