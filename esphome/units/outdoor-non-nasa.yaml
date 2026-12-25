@@ -1,0 +1,467 @@
+# Samsung HVAC Local: the outdoor unit of an older, non-NASA system (contract v1)
+#
+# Use this instead of units/outdoor.yaml together with units/indoor-non-nasa.yaml.
+#
+# Include once, with vars:
+#   address:   address of the outdoor unit, "c8"
+#   unit_id:   short id, e.g. outdoor
+#   unit_name: display name of the sub-device, e.g. "Outdoor unit"
+#
+#   Sensor ids are ${unit_id}_expansion_valve_a to _d and ${unit_id}_port_a_gas_pipe_temperature and so
+#   on: a single split has one valve and no port sensors, so its config can drop the rest with !remove.
+#   power_factor (optional, default 1): multiplies Power and Energy, to match a real power meter
+#
+# Power is the unit's own figure in W (message A5, renewed once a minute) where the unit sends it.
+# Otherwise it is an estimate: the input current (message F3) x the mains voltage, which is itself
+# estimated from the DC link voltage, x a power factor of 0.72 up to 2.2 A and 1 from 2.8 A (checked
+# against a sub-meter on one single split and by another user on a second; see components/hvac_local/non_nasa.h). Units that send
+# message 8D with their power use that. The consumption at rest (about 15 W per system) is not
+# counted. The bridge counts Energy from Power and keeps it across restarts. A single split counts
+# its own energy since it was switched on, in steps of 0.1 kWh (message C5): once that counter has
+# been seen to rise, Energy is set to it at each step and follows Power only between the steps, so
+# an error of the estimate does not add up (see components/hvac_local/energy_counter.h). Power itself
+# stays the estimate, and power_factor then no longer changes Energy.
+
+defaults:
+  power_factor: "1"
+
+esphome:
+  devices:
+    - id: ${unit_id}
+      name: "${unit_name}"
+      relation: via # a separate unit reached through the bridge (required since ESPHome 2026.12)
+
+samsung_ac:
+  devices:
+    - address: "${address}"
+      outdoor_temperature:
+        name: "Outdoor temperature"
+        device_id: ${unit_id}
+        on_value:
+          - lambda: id(bus_seen) = true; id(last_bus_ms) = millis();
+      outdoor_instantaneous_power: # message 8D; A5 and F3 win when the unit sends them
+        id: ${unit_id}_power_8d
+        internal: true
+        on_value:
+          - lambda: if (std::isnan(hvac_local::non_nasa().outdoor().power_w)) id(${unit_id}_power).publish_state(x);
+      error_code:
+        name: "Error code"
+        device_id: ${unit_id}
+        on_value:
+          - lambda: id(hvac_error_active) = x > 0;
+      outdoor_current: # message 8D, like the power
+        id: ${unit_id}_current_8d
+        internal: true
+      outdoor_voltage:
+        id: ${unit_id}_voltage_8d
+        internal: true
+      outdoor_cumulative_energy: # counted by samsung_ac from its own power figure
+        id: ${unit_id}_energy_8d
+        internal: true
+      custom_sensor:
+        # The component maps fields of the non-NASA F0 message to 0xF004 - 0xF008
+        - name: "Compressor frequency"
+          device_id: ${unit_id}
+          message: 0xF007
+          unit_of_measurement: Hz
+          device_class: frequency
+          state_class: measurement
+          accuracy_decimals: 0
+          icon: mdi:sine-wave
+          entity_category: diagnostic
+        - name: "Compressor target frequency"
+          device_id: ${unit_id}
+          message: 0xF006
+          unit_of_measurement: Hz
+          device_class: frequency
+          state_class: measurement
+          accuracy_decimals: 0
+          icon: mdi:sine-wave
+          entity_category: diagnostic
+        # Defrost control active: counted below
+        - id: ${unit_id}_defrost_control
+          internal: true
+          message: 0xF004
+          on_value:
+            - lambda: |-
+                bool deice = x > 0;
+                if (deice && !id(${unit_id}_in_defrost)) {
+                  id(${unit_id}_defrost_cycles) += 1;
+                  id(${unit_id}_defrost_cycles_sensor).publish_state(id(${unit_id}_defrost_cycles));
+                }
+                id(${unit_id}_in_defrost) = deice;
+
+# samsung_ac does not publish everything the units send: read the rest from the received bytes,
+# also for units/indoor-non-nasa.yaml (see components/hvac_local/non_nasa.h). Nothing is logged by
+# this.
+uart:
+  debug:
+    direction: RX
+    sequence:
+      - lambda: |-
+          auto &reader = hvac_local::non_nasa();
+          if (reader.feed(bytes, millis())) id(${unit_id}_power).publish_state(reader.outdoor().power_w);
+
+globals:
+  - id: ${unit_id}_defrost_cycles
+    type: uint32_t
+    restore_value: true
+    initial_value: "0"
+  - id: ${unit_id}_in_defrost
+    type: bool
+    initial_value: "false"
+  # Energy in kWh, kept across restarts; below 0 = not set yet (then it starts from what the
+  # integration below has kept, which was Energy itself in earlier versions)
+  - id: ${unit_id}_energy_kwh
+    type: double
+    restore_value: true
+    initial_value: "-1"
+
+sensor:
+  - platform: template
+    name: "Power"
+    id: ${unit_id}_power
+    device_id: ${unit_id}
+    unit_of_measurement: W
+    device_class: power
+    state_class: measurement
+    accuracy_decimals: 0
+    update_interval: never
+    filters:
+      - multiply: ${power_factor}
+      - throttle_average: 10s # reported every 2 to 3 s
+    on_value:
+      - lambda: id(hvac_outdoor_power_w) = x;
+  # Power integrated over time, in kWh: the source of Energy below
+  - platform: integration
+    id: ${unit_id}_energy_integrated
+    internal: true
+    sensor: ${unit_id}_power
+    time_unit: h
+    integration_method: left
+    restore: true
+    unit_of_measurement: kWh
+    accuracy_decimals: 3
+    filters:
+      - multiply: 0.001
+  - platform: template
+    name: "Energy"
+    device_id: ${unit_id}
+    unit_of_measurement: kWh
+    device_class: energy
+    state_class: total_increasing
+    accuracy_decimals: 3
+    update_interval: 60s
+    lambda: |-
+      static hvac_local::CounterEnergy energy;
+      const float integrated = id(${unit_id}_energy_integrated).state;
+      if (!std::isfinite(integrated)) return {};
+      if (id(${unit_id}_energy_kwh) < 0) id(${unit_id}_energy_kwh) = integrated;
+      id(${unit_id}_energy_kwh) += energy.advance(integrated, hvac_local::non_nasa().outdoor().energy_counter_kwh);
+      return static_cast<float>(id(${unit_id}_energy_kwh));
+  # Defrost cycles seen by this bridge (kept across restarts). Many cycles per day in mild,
+  # humid weather are normal; a sudden rise can point at a dirty coil or low refrigerant.
+  - platform: template
+    name: "Defrost cycles"
+    id: ${unit_id}_defrost_cycles_sensor
+    device_id: ${unit_id}
+    icon: mdi:snowflake-melt
+    state_class: total_increasing
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    update_interval: 60s
+    lambda: return id(${unit_id}_defrost_cycles);
+  # Diagnostics from messages F3, C0, C1 and F1. Current is the input current of the unit, Voltage the
+  # DC link of its inverter, Mains voltage an estimate from that (averaged over about five minutes).
+  - platform: template
+    name: "Current"
+    device_id: ${unit_id}
+    unit_of_measurement: A
+    device_class: current
+    accuracy_decimals: 1
+    state_class: measurement
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      float v = hvac_local::non_nasa().outdoor().current_a;
+      if (std::isfinite(v)) return v;
+      if (id(${unit_id}_current_8d).has_state()) return id(${unit_id}_current_8d).state;
+      return {};
+  - platform: template
+    name: "Voltage"
+    device_id: ${unit_id}
+    unit_of_measurement: V
+    device_class: voltage
+    accuracy_decimals: 0
+    state_class: measurement
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      float v = hvac_local::non_nasa().outdoor().voltage_v;
+      if (std::isfinite(v)) return v;
+      if (id(${unit_id}_voltage_8d).has_state()) return id(${unit_id}_voltage_8d).state;
+      return {};
+  - platform: template
+    name: "Mains voltage"
+    device_id: ${unit_id}
+    unit_of_measurement: V
+    device_class: voltage
+    accuracy_decimals: 0
+    state_class: measurement
+    entity_category: diagnostic
+    update_interval: 60s
+    lambda: |-
+      float v = hvac_local::non_nasa().outdoor().mains_voltage_v;
+      if (std::isfinite(v)) return v;
+      return {};
+  - platform: template
+    name: "Total capacity request"
+    device_id: ${unit_id}
+    unit_of_measurement: kW
+    icon: mdi:gauge
+    accuracy_decimals: 1
+    state_class: measurement
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      float v = hvac_local::non_nasa().outdoor().capacity_request_kw;
+      if (std::isfinite(v)) return v;
+      return {};
+  - platform: template
+    name: "Fan speed"
+    device_id: ${unit_id}
+    unit_of_measurement: rpm
+    icon: mdi:fan
+    accuracy_decimals: 0
+    state_class: measurement
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      float v = hvac_local::non_nasa().outdoor().fan_rpm;
+      if (std::isfinite(v)) return v;
+      return {};
+  - platform: template
+    name: "Discharge temperature"
+    device_id: ${unit_id}
+    unit_of_measurement: °C
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      float v = hvac_local::non_nasa().outdoor().discharge;
+      if (std::isfinite(v)) return v;
+      return {};
+  - platform: template
+    name: "Condenser temperature"
+    device_id: ${unit_id}
+    unit_of_measurement: °C
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      float v = hvac_local::non_nasa().outdoor().condenser;
+      if (std::isfinite(v)) return v;
+      return {};
+  - platform: template
+    name: "Compressor sump temperature"
+    device_id: ${unit_id}
+    unit_of_measurement: °C
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      float v = hvac_local::non_nasa().outdoor().sump;
+      if (std::isfinite(v)) return v;
+      return {};
+  - platform: template
+    name: "Expansion valve A"
+    id: ${unit_id}_expansion_valve_a
+    device_id: ${unit_id}
+    icon: mdi:valve
+    state_class: measurement
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      float v = hvac_local::non_nasa().outdoor().expansion_valve[0];
+      if (std::isfinite(v)) return v;
+      return {};
+  - platform: template
+    name: "Expansion valve B"
+    id: ${unit_id}_expansion_valve_b
+    device_id: ${unit_id}
+    icon: mdi:valve
+    state_class: measurement
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      float v = hvac_local::non_nasa().outdoor().expansion_valve[1];
+      if (std::isfinite(v)) return v;
+      return {};
+  - platform: template
+    name: "Expansion valve C"
+    id: ${unit_id}_expansion_valve_c
+    device_id: ${unit_id}
+    icon: mdi:valve
+    state_class: measurement
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      float v = hvac_local::non_nasa().outdoor().expansion_valve[2];
+      if (std::isfinite(v)) return v;
+      return {};
+  - platform: template
+    name: "Expansion valve D"
+    id: ${unit_id}_expansion_valve_d
+    device_id: ${unit_id}
+    icon: mdi:valve
+    state_class: measurement
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      float v = hvac_local::non_nasa().outdoor().expansion_valve[3];
+      if (std::isfinite(v)) return v;
+      return {};
+
+  # Pipe temperatures at each port, measured by the second board of the outdoor unit (messages 16
+  # to 18). Inferred from logs: which value is gas and which liquid follows from their levels while
+  # heating, and only port B was matched to its indoor unit by an event.
+  - platform: template
+    name: "Port A gas pipe temperature"
+    id: ${unit_id}_port_a_gas_pipe_temperature
+    device_id: ${unit_id}
+    unit_of_measurement: °C
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      float v = hvac_local::non_nasa().outdoor().port_gas[0];
+      if (std::isfinite(v)) return v;
+      return {};
+  - platform: template
+    name: "Port A liquid pipe temperature"
+    id: ${unit_id}_port_a_liquid_pipe_temperature
+    device_id: ${unit_id}
+    unit_of_measurement: °C
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      float v = hvac_local::non_nasa().outdoor().port_liquid[0];
+      if (std::isfinite(v)) return v;
+      return {};
+  - platform: template
+    name: "Port B gas pipe temperature"
+    id: ${unit_id}_port_b_gas_pipe_temperature
+    device_id: ${unit_id}
+    unit_of_measurement: °C
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      float v = hvac_local::non_nasa().outdoor().port_gas[1];
+      if (std::isfinite(v)) return v;
+      return {};
+  - platform: template
+    name: "Port B liquid pipe temperature"
+    id: ${unit_id}_port_b_liquid_pipe_temperature
+    device_id: ${unit_id}
+    unit_of_measurement: °C
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      float v = hvac_local::non_nasa().outdoor().port_liquid[1];
+      if (std::isfinite(v)) return v;
+      return {};
+  - platform: template
+    name: "Port C gas pipe temperature"
+    id: ${unit_id}_port_c_gas_pipe_temperature
+    device_id: ${unit_id}
+    unit_of_measurement: °C
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      float v = hvac_local::non_nasa().outdoor().port_gas[2];
+      if (std::isfinite(v)) return v;
+      return {};
+  - platform: template
+    name: "Port C liquid pipe temperature"
+    id: ${unit_id}_port_c_liquid_pipe_temperature
+    device_id: ${unit_id}
+    unit_of_measurement: °C
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      float v = hvac_local::non_nasa().outdoor().port_liquid[2];
+      if (std::isfinite(v)) return v;
+      return {};
+  - platform: template
+    name: "Port D gas pipe temperature"
+    id: ${unit_id}_port_d_gas_pipe_temperature
+    device_id: ${unit_id}
+    unit_of_measurement: °C
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      float v = hvac_local::non_nasa().outdoor().port_gas[3];
+      if (std::isfinite(v)) return v;
+      return {};
+  - platform: template
+    name: "Port D liquid pipe temperature"
+    id: ${unit_id}_port_d_liquid_pipe_temperature
+    device_id: ${unit_id}
+    unit_of_measurement: °C
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      float v = hvac_local::non_nasa().outdoor().port_liquid[3];
+      if (std::isfinite(v)) return v;
+      return {};
+
+binary_sensor:
+  # Four-way valve energised: on while heating, off while cooling or defrosting
+  - platform: template
+    name: "Four-way valve"
+    device_id: ${unit_id}
+    icon: mdi:valve
+    entity_category: diagnostic
+    lambda: |-
+      float v = hvac_local::non_nasa().outdoor().four_way_valve;
+      if (std::isfinite(v)) return v > 0;
+      return {};
+  # On while the AC reports an error code (see "Error code"), for alerts in Home Assistant
+  - platform: template
+    name: "Error"
+    device_id: ${unit_id}
+    device_class: problem
+    lambda: return id(hvac_error_active);

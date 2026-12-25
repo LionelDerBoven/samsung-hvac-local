@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  esphome-config:
+    name: ESPHome config
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: samsung-hvac-local
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install esphome==2026.12.2
+      # Validate the example (with the web UI) the way a user includes it: repo checked out
+      # next to the config, dummy secrets.
+      - name: Validate example.yaml
+        run: |
+          sed 's/^  # web: !include/  web: !include/' samsung-hvac-local/esphome/example.yaml > ci.yaml
+          cat > secrets.yaml <<SECRETS
+          web_password: ci
+          api_encryption_key: "$(openssl rand -base64 32)"
+          ota_password: ci
+          wifi_ssid: ci
+          wifi_password: ci-password
+          fallback_ap_password: ci-password
+          SECRETS
+          esphome config ci.yaml > /dev/null
+      # Entity names: bridge packages vs CONTRACT.md vs the Homey app's role tables
+      - name: Check the bridge contract
+        run: python samsung-hvac-local/esphome/test/check_contract.py
+
+  esphome-compile:
+    name: ESPHome build (multi-split, all extras)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            esphome/test/.esphome
+          key: esphome-2026.12.2-${{ hashFiles('esphome/**/*.yaml') }}
+          restore-keys: esphome-2026.12.2-
+      - run: pip install esphome==2026.12.2
+      - run: esphome compile esphome/test/multi-split.yaml
+      - run: esphome compile esphome/test/non-nasa.yaml
+
+  bridge-unit-tests:
+    name: Bridge C++ unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: esphome/test/run.sh
+
+  homey-app:
+    name: Homey app tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: homey-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
+      - run: node --check ../components/hvac_local/web/app.js

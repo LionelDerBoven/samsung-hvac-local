@@ -1,0 +1,52 @@
+# Samsung HVAC Local: estimated power and energy per indoor unit (multi-split)
+#
+# The outdoor unit measures the whole system. This package splits that power over the indoor
+# units, weighted by the capacity each unit requests from the outdoor unit (NASA 0x4211, message 40
+# on non-NASA systems; see components/hvac_local/energy_split.h for the exact rules). The result is an estimate: the shares always add up to
+# the outdoor unit's Power, but how it divides between rooms is the bridge's best guess.
+#
+# Include once per indoor unit, with the same unit_id as its units/indoor.yaml:
+#
+#   living_energy: !include
+#     file: samsung-hvac-local/esphome/extras/energy-split.yaml
+#     vars: { unit_id: living }
+#
+# The split itself lives in the hvac_local component (components/hvac_local/energy_split.h),
+# which the bridge package loads; no local checkout needed.
+
+sensor:
+  - platform: template
+    name: "Estimated power"
+    id: ${unit_id}_estimated_power
+    device_id: ${unit_id}
+    unit_of_measurement: W
+    device_class: power
+    state_class: measurement
+    accuracy_decimals: 0
+    update_interval: 10s
+    lambda: |-
+      hvac_local::UnitLoad load;
+      auto *c = id(${unit_id}_climate);
+      load.on = c->mode != climate::CLIMATE_MODE_OFF;
+      auto *req = id(${unit_id}_capacity_request);
+      if (req->has_state()) load.demand = req->state;
+      load.delta = c->target_temperature - c->current_temperature;  // K to heat, NAN while unknown
+      if (c->mode == climate::CLIMATE_MODE_COOL || c->mode == climate::CLIMATE_MODE_DRY) load.delta = -load.delta;
+      if (c->mode == climate::CLIMATE_MODE_HEAT_COOL || c->mode == climate::CLIMATE_MODE_AUTO) load.delta = fabsf(load.delta);
+      if (c->mode == climate::CLIMATE_MODE_FAN_ONLY) load.delta = -10.0f;  // no compressor power
+      if (!id(hvac_bus_active).state) return 0.0f;  // stale outdoor power: count nothing
+      return hvac_local::update_and_split("${unit_id}", load, id(hvac_outdoor_power_w));
+
+  - platform: integration
+    name: "Estimated energy"
+    device_id: ${unit_id}
+    sensor: ${unit_id}_estimated_power
+    time_unit: h
+    integration_method: left
+    restore: true
+    unit_of_measurement: kWh
+    device_class: energy
+    state_class: total_increasing
+    accuracy_decimals: 3
+    filters:
+      - multiply: 0.001

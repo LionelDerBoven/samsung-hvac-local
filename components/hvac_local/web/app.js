@@ -34,7 +34,7 @@ const I18N = {
     climate: 'Climate & energy', indoor: 'Indoor', humidity: 'Humidity', outdoor: 'Outdoor',
     odPower: 'Outdoor unit power', energy: 'Total energy', stsub: 'Indoor {t} °C · fan {f}',
     m: { cool: 'Cool', dry: 'Dry', fan_only: 'Fan', auto: 'Auto', heat: 'Heat' },
-    f: { AUTO: 'Auto', LOW: 'Low', MIDDLE: 'Medium', HIGH: 'High', Turbo: 'Turbo' },
+    f: { AUTO: 'Auto', LOW: 'Low', MIDDLE: 'Medium', MEDIUM: 'Medium', HIGH: 'High', Turbo: 'Turbo' },
     p: { NONE: 'None', WindFree: 'WindFree', Quiet: 'Quiet', Fast: 'Fast', ECO: 'Eco', SLEEP: 'Sleep', LongReach: 'Long reach' },
     s: { OFF: 'Fixed', VERTICAL: 'Vertical', HORIZONTAL: 'Horizontal', BOTH: 'Both' },
     filter: 'Filter', status: 'Status', used: 'Used', capacity: 'Capacity', h: 'h',
@@ -58,7 +58,7 @@ const I18N = {
     climate: 'Klimaat & energie', indoor: 'Binnen', humidity: 'Luchtvochtigheid', outdoor: 'Buiten',
     odPower: 'Vermogen buitenunit', energy: 'Energie totaal', stsub: 'Binnen {t} °C · ventilator {f}',
     m: { cool: 'Koelen', dry: 'Drogen', fan_only: 'Ventileren', auto: 'Auto', heat: 'Verwarmen' },
-    f: { AUTO: 'Auto', LOW: 'Laag', MIDDLE: 'Midden', HIGH: 'Hoog', Turbo: 'Turbo' },
+    f: { AUTO: 'Auto', LOW: 'Laag', MIDDLE: 'Midden', MEDIUM: 'Midden', HIGH: 'Hoog', Turbo: 'Turbo' },
     p: { NONE: 'Geen', WindFree: 'WindFree', Quiet: 'Stil', Fast: 'Snel', ECO: 'Eco', SLEEP: 'Slapen', LongReach: 'Lange reikwijdte' },
     s: { OFF: 'Vast', VERTICAL: 'Verticaal', HORIZONTAL: 'Horizontaal', BOTH: 'Beide' },
     filter: 'Filter', status: 'Status', used: 'Gebruikt', capacity: 'Capaciteit', h: 'u',
@@ -82,7 +82,7 @@ const I18N = {
     climate: 'Climat & énergie', indoor: 'Intérieur', humidity: 'Humidité', outdoor: 'Extérieur',
     odPower: 'Puissance unité extérieure', energy: 'Énergie totale', stsub: 'Intérieur {t} °C · ventilateur {f}',
     m: { cool: 'Froid', dry: 'Déshumidification', fan_only: 'Ventilation', auto: 'Auto', heat: 'Chauffage' },
-    f: { AUTO: 'Auto', LOW: 'Faible', MIDDLE: 'Moyen', HIGH: 'Élevé', Turbo: 'Turbo' },
+    f: { AUTO: 'Auto', LOW: 'Faible', MIDDLE: 'Moyen', MEDIUM: 'Moyen', HIGH: 'Élevé', Turbo: 'Turbo' },
     p: { NONE: 'Aucun', WindFree: 'WindFree', Quiet: 'Silencieux', Fast: 'Rapide', ECO: 'Éco', SLEEP: 'Nuit', LongReach: 'Longue portée' },
     s: { OFF: 'Fixe', VERTICAL: 'Vertical', HORIZONTAL: 'Horizontal', BOTH: 'Les deux' },
     filter: 'Filtre', status: 'Statut', used: 'Utilisé', capacity: 'Capacité', h: 'h',
@@ -113,7 +113,8 @@ const t = (k, vars) => {
 
 // Values sent to the bridge; labels come from I18N.
 const MODES = [['cool', '❄'], ['heat', '☀'], ['dry', '💧'], ['fan_only', '🌀'], ['auto', 'A']];
-const FANS = ['AUTO', 'LOW', 'MIDDLE', 'HIGH', 'Turbo'];
+// MEDIUM or MIDDLE, depending on the bridge's fan_mode_medium; the unsupported one is hidden.
+const FANS = ['AUTO', 'LOW', 'MEDIUM', 'MIDDLE', 'HIGH', 'Turbo'];
 const PRESETS = ['NONE', 'WindFree', 'Quiet', 'Fast', 'ECO', 'SLEEP', 'LongReach'];
 const SWINGS = ['OFF', 'VERTICAL', 'HORIZONTAL', 'BOTH'];
 const label = (group, v) => { const g = t(group); const k = Object.keys(g).find(x => x.toUpperCase() === String(v).toUpperCase()); return k ? g[k] : null; };
